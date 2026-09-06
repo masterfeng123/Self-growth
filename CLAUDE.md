@@ -10,7 +10,7 @@
 - **Runtime**: Node.js v22
 - **Frontend**: Vanilla JS + HTML + CSS（無框架）
 - **Database**: SQLite（better-sqlite3），資料檔位於 `data/selfgrowth.db`
-- **AI**: Google Gemini API（`gemini-3.1-flash-lite`）
+- **AI**: 本機 Claude Code CLI（`claude -p`，走訂閱額度，不走 API 計費）
 - **Process Manager**: PM2
 - **Deployment**: Local Server, port 3000
 
@@ -55,8 +55,10 @@ src/
     achievements.ts     — 成就系統
   modules/
     gamification.ts     — XP / 等級 / 成就
-    geminiAgent.ts      — Gemini AI 助理（gemini-3.1-flash-lite，5 組 key 輪替）
-    weeklyEval.ts       — AI 週報生成（gemini-3.1-flash-lite）
+    claudeCli.ts        — 呼叫本機 claude -p（stdin 餵 prompt，禁用內建工具）
+    claudeAgent.ts      — AI 助理（claude -p 回傳 JSON → 執行工具）
+    agentTools.ts       — 助理工具定義與執行（8 個工具）
+    weeklyEval.ts       — AI 週報生成（claude -p，預設 claude-sonnet-5）
     claudeOAuthUsage.ts — Claude Pro/Max 用量（OAuth token，api.anthropic.com）
     scheduler.ts        — Cron 排程（06:00 換日）
     emailService.ts     — Gmail 通知
@@ -78,10 +80,15 @@ public/
   - `SQL_TODAY` → SQLite 查詢用（`date('now','localtime','-6 hours')`）
 - 修改換日時間只需改 `DAY_START_HOUR` 常數
 
-### Gemini API
-- 模型：`gemini-3.1-flash-lite`（AI 助理和週報都用這個）
-- Key 輪替：讀取 `GEMINI_API_KEY`, `GEMINI_KEY_1~4`（共 5 組）
-- 用量記錄在 `api_usage_logs` 資料表
+### AI：本機 Claude CLI（取代 Gemini API）
+- 全部改用 `claude -p`（`src/modules/claudeCli.ts`），走本機已登入的訂閱額度，**不產生 API 費用**
+- 前置：機器上 `claude login`；pm2 process 要能在 PATH 找到 `claude`
+- 呼叫方式：`spawn('claude', ['-p','--model',...,'--disallowed-tools',...,'--max-turns','1'])`，prompt 走 stdin
+- 禁用所有內建工具（Bash/Read/Write…），只讓它回文字/JSON
+- 模型：助理預設 `claude-haiku-4-5`、週報 `claude-sonnet-5`，可用 `CLAUDE_AGENT_MODEL` / `CLAUDE_REPORT_MODEL` 覆寫
+- 用量會計入 Claude OAuth 的 5h/7d 視窗（見下方），不再寫 `api_usage_logs`
+- 使用處：`claudeAgent`（AI 助理 / LINE 回報）、`weeklyEval`（週報）、`dailyBrief`（每日建議）、`routes/news`（新聞翻譯與摘要）
+- 延遲：haiku 約 5-20 秒、sonnet 約 20-60 秒；LINE 回覆用 reply token（1 分鐘內有效），逾時才 fallback
 
 ### Claude OAuth 用量
 - 端點：`https://api.anthropic.com/api/oauth/usage`（非 claude.ai）
@@ -98,7 +105,7 @@ public/
   - 驗簽：`x-line-signature` = HMAC-SHA256(raw body, CHANNEL_SECRET) base64
   - `src/index.ts` 的 `express.json({ verify })` 保留 `req.rawBody` 供驗簽
 - 收件人存 `line_recipients` 表（首次傳訊息 / follow 時自動 upsert），單人也用表
-- 收到文字訊息 → `geminiAgent.chat()` → `replyMessage` 回覆（省額度，不用 push）
+- 收到文字訊息 → `claudeAgent.chat()` → `replyMessage` 回覆（省額度，不用 push）
 - 每日推播排程在 `scheduler.ts`，時間由 `LINE_PUSH_HOUR` 控制（預設 07:00 Asia/Taipei）
 - 設定步驟見 `docs/LINE.md`
 
@@ -116,11 +123,9 @@ public/
 ```
 PORT=3000
 DB_PATH=./data/selfgrowth.db
-GEMINI_API_KEY=...
-GEMINI_KEY_1=...   # 選填，AI 輪替用
-GEMINI_KEY_2=...
-GEMINI_KEY_3=...
-GEMINI_KEY_4=...
+# AI 改用本機 claude -p，無需 API key（先 claude login）
+# CLAUDE_AGENT_MODEL=claude-haiku-4-5     # 選填
+# CLAUDE_REPORT_MODEL=claude-sonnet-5     # 選填
 EMAIL_USER=...     # Gmail，選填
 EMAIL_PASS=...
 EMAIL_TO=...
@@ -150,10 +155,10 @@ data/          ← 使用者資料（SQLite）不上傳
 | Debug Log | `/api/debug-logs` | Markdown、嚴重度、連結專案 |
 | 行事曆 | `/api/calendar` | 月曆 + 時間線，支援多天行程 |
 | AI 週報 | `/api/weekly-report` | 每週日 20:00 自動生成 |
-| AI 助理 | `/api/ai/chat` | Gemini function calling，8 個工具 |
+| AI 助理 | `/api/ai/chat` | claude -p 回傳 JSON，8 個工具 |
 | Claude 用量 | `/api/usage/claude/oauth` | 5h/7d 用量視窗 |
 | 今日面板 | `/api/calendar/upcoming` | 近 7 天行程 + 目標截止提醒 |
-| LINE 助理 | `/api/line/*` | 每日推播今日任務；使用者傳訊息→轉 geminiAgent 記錄 |
+| LINE 助理 | `/api/line/*` | 每日推播今日任務；使用者傳訊息→轉 claudeAgent 記錄 |
 
 ## GitHub
 - Branch：`main`

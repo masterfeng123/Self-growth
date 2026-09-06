@@ -1,67 +1,21 @@
 import db from '../db/database';
 
-const MODEL = 'gemini-3.1-flash-lite';
+/**
+ * 助理可用的「工具」定義與執行邏輯，由 claudeAgent 使用。
+ */
 
-function getKeys(): string[] {
-  return [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_KEY_1,
-    process.env.GEMINI_KEY_2,
-    process.env.GEMINI_KEY_3,
-    process.env.GEMINI_KEY_4,
-  ].filter(Boolean) as string[];
+
+export interface ToolDef {
+  name: string;
+  description: string;
+  parameters: {
+    type: 'object';
+    properties: Record<string, any>;
+    required: string[];
+  };
 }
 
-let currentKeyIndex = 0;
-
-function nextKey(): string {
-  const keys = getKeys();
-  const key = keys[currentKeyIndex % keys.length];
-  currentKeyIndex = (currentKeyIndex + 1) % keys.length;
-  return key;
-}
-
-async function callGemini(payload: object, retries = Math.max(getKeys().length * 3, 3)): Promise<any> {
-  for (let i = 0; i < retries; i++) {
-    const key = nextKey();
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${key}`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    if (res.status === 429 || res.status === 503) {
-      console.log(`[GeminiAgent] ${res.status} - retrying...`);
-      continue;
-    }
-    if (res.status === 400) {
-      const body = await res.text();
-      if (body.includes('API_KEY_INVALID')) {
-        console.log(`[GeminiAgent] key invalid, trying next...`);
-        continue;
-      }
-      throw new Error(`Gemini error 400: ${body}`);
-    }
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`Gemini error ${res.status}: ${err}`);
-    }
-    const data: any = await res.json();
-    try {
-      const usage = data.usageMetadata;
-      if (usage) {
-        const { v4: uuidv4 } = await import('uuid');
-        db.prepare(`INSERT INTO api_usage_logs (id, service, tokens_in, tokens_out) VALUES (?, 'gemini', ?, ?)`)
-          .run(uuidv4(), usage.promptTokenCount ?? 0, usage.candidatesTokenCount ?? 0);
-      }
-    } catch {}
-    return data;
-  }
-  throw new Error('AI 暫時繁忙，請稍後再試');
-}
-
-// ── Tool definitions ──
-const TOOLS = [
+export const TOOLS: ToolDef[] = [
   {
     name: 'add_journal',
     description: '新增一篇成長日記',
@@ -177,8 +131,7 @@ const TOOLS = [
   },
 ];
 
-// ── Tool executors ──
-async function executeTool(name: string, args: any): Promise<string> {
+export async function executeTool(name: string, args: any): Promise<string> {
   const { v4: uuidv4 } = await import('uuid');
 
   switch (name) {
@@ -268,67 +221,16 @@ async function executeTool(name: string, args: any): Promise<string> {
   }
 }
 
-const SYSTEM_PROMPT = `你是 Self-growth 個人成長助理，負責幫使用者操控他的成長儀表板。
-今天日期：${new Date().toLocaleDateString('zh-TW', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}
-
-你可以透過工具完成以下操作：
-- 新增日記、習慣、習慣打卡、目標、額外成就
-- 建立專案、新增專案進度
-- 記錄 Debug Log（技術筆記）
-- 查詢目前成長數據
-
-請用繁體中文回覆，語氣親切、簡潔。操作完成後告知使用者完成了什麼，如果需要更多資訊才能執行，直接詢問。`;
-
-export interface ChatMessage {
-  role: 'user' | 'model';
-  text: string;
-}
-
-export async function chat(userMessage: string, history: ChatMessage[] = []): Promise<{ reply: string; actions: string[] }> {
-  const contents = [
-    ...history.map(m => ({
-      role: m.role,
-      parts: [{ text: m.text }],
-    })),
-    { role: 'user', parts: [{ text: userMessage }] },
-  ];
-
-  const payload = {
-    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-    contents,
-    tools: [{ function_declarations: TOOLS }],
-    tool_config: { function_calling_config: { mode: 'AUTO' } },
-  };
-
-  const actions: string[] = [];
-  let response = await callGemini(payload);
-
-  // 處理 function calling 循環
-  while (true) {
-    const candidate = response.candidates?.[0];
-    const parts = candidate?.content?.parts ?? [];
-    const funcCalls = parts.filter((p: any) => p.functionCall);
-
-    if (funcCalls.length === 0) {
-      const text = parts.map((p: any) => p.text || '').join('').trim();
-      return { reply: text || '完成', actions };
-    }
-
-    // 執行所有 function calls
-    const funcResults: any[] = [];
-    for (const part of funcCalls) {
-      const { name, args } = part.functionCall;
-      const result = await executeTool(name, args);
-      actions.push(result);
-      funcResults.push({
-        functionResponse: { name, response: { result } },
-      });
-    }
-
-    // 把結果送回 Gemini 繼續對話
-    contents.push(candidate.content);
-    contents.push({ role: 'user', parts: funcResults });
-    const payload2 = { ...payload, contents };
-    response = await callGemini(payload2);
-  }
+/** 給 prompt 用的精簡工具說明 */
+export function toolsAsText(): string {
+  return TOOLS.map(t => {
+    const props = Object.entries(t.parameters.properties)
+      .map(([k, v]: [string, any]) => {
+        const req = t.parameters.required.includes(k) ? '' : '?';
+        const en = v.enum ? `(${v.enum.join('|')})` : '';
+        return `${k}${req}:${v.type}${en} ${v.description ?? ''}`.trim();
+      })
+      .join('；');
+    return `- ${t.name}：${t.description}\n  參數：${props || '無'}`;
+  }).join('\n');
 }

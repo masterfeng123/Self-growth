@@ -9,7 +9,7 @@ import {
   broadcastToActive,
 } from '../modules/lineService';
 import { generateDailyBrief } from '../modules/dailyBrief';
-import { chat } from '../modules/geminiAgent';
+import { chat } from '../modules/claudeAgent';
 
 const router = Router();
 
@@ -79,7 +79,7 @@ async function handleEvent(event: any): Promise<void> {
     if (event.replyToken) {
       await replyMessage(
         event.replyToken,
-        '🌱 已連結 Self-growth！每天早上我會傳今天該做的事，你也可以隨時傳訊息回報進度。'
+        '嗨，之後每天早上會傳你今天要做的事。有做什麼直接跟我講，我幫你記。'
       );
     }
     return;
@@ -90,15 +90,11 @@ async function handleEvent(event: any): Promise<void> {
     const userText: string = event.message.text ?? '';
     try {
       const result = await chat(userText, []);
-      let reply = result.reply || '完成';
-      if (result.actions?.length) {
-        reply += `\n\n✅ ${result.actions.join('\n✅ ')}`;
-      }
-      if (event.replyToken) await replyMessage(event.replyToken, reply);
+      if (event.replyToken) await replyMessage(event.replyToken, result.reply || '嗯');
     } catch (err) {
       console.error('[line] AI 處理失敗:', err);
       if (event.replyToken) {
-        await replyMessage(event.replyToken, '處理時出了點問題，稍後再試一次。');
+        await replyMessage(event.replyToken, '欸 剛剛卡住了，再講一次？');
       }
     }
   }

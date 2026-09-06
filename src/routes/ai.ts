@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { chat, ChatMessage } from '../modules/geminiAgent';
+import { chat, ChatMessage } from '../modules/claudeAgent';
 
 const router = Router();
 

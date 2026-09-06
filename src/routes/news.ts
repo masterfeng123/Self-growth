@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { XMLParser } from 'fast-xml-parser';
+import { runClaude } from '../modules/claudeCli';
 
 const router = Router();
 
@@ -35,22 +36,9 @@ function extractText(val: any): string {
   return String(val);
 }
 
-function getGeminiKey(): string | null {
-  const keys = [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_KEY_1,
-    process.env.GEMINI_KEY_2,
-    process.env.GEMINI_KEY_3,
-    process.env.GEMINI_KEY_4,
-  ].filter(Boolean) as string[];
-  return keys[0] ?? null;
-}
-
 async function translateArticles(articles: Article[]): Promise<Article[]> {
-  const key = getGeminiKey();
-  if (!key) return articles;
+  if (articles.length === 0) return articles;
 
-  // 只翻譯尚未是中文的文章（BBC 中文版已是中文可跳過）
   const toTranslate = articles.map(a => ({ title: a.title, desc: a.description }));
 
   const prompt = `將以下 JSON 陣列每筆的 title 和 desc 翻譯成繁體中文。
@@ -63,19 +51,7 @@ async function translateArticles(articles: Article[]): Promise<Article[]> {
 ${JSON.stringify(toTranslate)}`;
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${key}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
-        signal: AbortSignal.timeout(30000),
-      }
-    );
-    if (!res.ok) return articles;
-
-    const data: any = await res.json();
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
+    const raw = await runClaude(prompt, { timeoutMs: 90000 });
 
     // 從回應中提取 JSON
     const start = raw.indexOf('[');
@@ -139,8 +115,7 @@ async function getNews(force = false): Promise<Article[]> {
 let _summaryCache: { text: string; generatedAt: number; basedOn: number } | null = null;
 
 async function summarizeNews(articles: Article[]): Promise<string> {
-  const key = getGeminiKey();
-  if (!key || articles.length === 0) return '';
+  if (articles.length === 0) return '';
 
   // 取前 20 篇標題 + 摘要給 Gemini 總結
   const items = articles.slice(0, 20).map((a, i) =>
@@ -159,18 +134,7 @@ async function summarizeNews(articles: Article[]): Promise<string> {
 ${items}`;
 
   try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${key}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }] }),
-        signal: AbortSignal.timeout(25000),
-      }
-    );
-    if (!res.ok) return '';
-    const data: any = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ?? '';
+    return (await runClaude(prompt, { timeoutMs: 60000 })).trim();
   } catch {
     return '';
   }

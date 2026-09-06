@@ -1,6 +1,6 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../db/database';
+import { runClaude, extractJson } from './claudeCli';
 import { CHALLENGES, CATEGORY_META } from '../data/challenges';
 import { getLevelInfo } from './gamification';
 
@@ -311,59 +311,22 @@ ${goalDetails}
 }`;
 }
 
-function getAvailableKey(): string | null {
-  const candidates = [
-    process.env.GEMINI_API_KEY,
-    process.env.GEMINI_KEY_1,
-    process.env.GEMINI_KEY_2,
-    process.env.GEMINI_KEY_3,
-    process.env.GEMINI_KEY_4,
-  ].filter(Boolean) as string[];
-  return candidates[0] ?? null;
-}
-
 export async function generateWeeklyReport(): Promise<{ success: boolean; reportId?: string; error?: string }> {
-  const apiKey = getAvailableKey();
-  if (!apiKey) {
-    return { success: false, error: '未設定任何 GEMINI API Key，請在 .env 填入 GEMINI_KEY_1' };
-  }
-
   try {
     const data = collectWeeklyData();
     const prompt = buildPrompt(data);
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: 'gemini-3.1-flash-lite',
-      generationConfig: {
-        temperature: 0.85,
-        maxOutputTokens: 4096,
-      },
-    });
-
-    console.log('[weeklyEval] 正在呼叫 Gemini API 生成週報...');
-    const result = await model.generateContent(prompt);
-
-    // 記錄用量
-    try {
-      const usage = result.response.usageMetadata;
-      if (usage) {
-        db.prepare(`INSERT INTO api_usage_logs (id, service, tokens_in, tokens_out) VALUES (?, 'gemini', ?, ?)`)
-          .run(uuidv4(), usage.promptTokenCount ?? 0, usage.candidatesTokenCount ?? 0);
-      }
-    } catch {}
-
-    const text = result.response.text().trim();
+    console.log('[weeklyEval] 正在呼叫 Claude CLI 生成週報...');
+    const text = (await runClaude(prompt, {
+      model: process.env.CLAUDE_REPORT_MODEL || 'claude-sonnet-5',
+      timeoutMs: 180000,
+    })).trim();
 
     let parsed: any;
     try {
-      // 找第一個 { 和最後一個 } 直接提取 JSON 物件
-      const start = text.indexOf('{');
-      const end = text.lastIndexOf('}');
-      if (start === -1 || end === -1) throw new Error('no JSON object found');
-      parsed = JSON.parse(text.slice(start, end + 1));
+      parsed = extractJson(text);
     } catch {
-      return { success: false, error: `Gemini 回傳格式錯誤：${text.slice(0, 200)}` };
+      return { success: false, error: `Claude 回傳格式錯誤：${text.slice(0, 200)}` };
     }
 
     const reportId = uuidv4();

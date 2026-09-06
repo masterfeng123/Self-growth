@@ -1,23 +1,8 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
-import { v4 as uuidv4 } from 'uuid';
 import db from '../db/database';
 import { getTodayChallenge, getUserProfile } from '../routes/daily';
 import { getUpcoming } from './upcoming';
+import { runClaude } from './claudeCli';
 import { SQL_TODAY } from '../utils/date';
-
-const MODEL = 'gemini-3.1-flash-lite';
-
-function firstGeminiKey(): string | null {
-  return (
-    [
-      process.env.GEMINI_API_KEY,
-      process.env.GEMINI_KEY_1,
-      process.env.GEMINI_KEY_2,
-      process.env.GEMINI_KEY_3,
-      process.env.GEMINI_KEY_4,
-    ].find(Boolean) as string | undefined
-  ) ?? null;
-}
 
 /** 今天尚未打卡的啟用中習慣 */
 function pendingHabits(): { title: string }[] {
@@ -107,9 +92,6 @@ function staticSection(ctx: BriefContext): string {
 }
 
 async function aiSuggestions(ctx: BriefContext): Promise<string | null> {
-  const key = firstGeminiKey();
-  if (!key) return null;
-
   const { events, goals, milestones } = ctx.upcoming;
   const prompt = `你是個人成長教練。根據以下今日狀態，用繁體中文條列「今天建議完成的 3 件事」。
 每件一行，以「1. 」「2. 」「3. 」開頭，要具體可執行、包含建議的時間或場景（如早上/通勤/睡前），不要客套話、不要標題、不要多餘說明。
@@ -123,21 +105,7 @@ async function aiSuggestions(ctx: BriefContext): Promise<string | null> {
 進行中專案：${ctx.projects.map(p => `${p.name}(${p.progress}%)`).join('、') || '無'}`;
 
   try {
-    const genAI = new GoogleGenerativeAI(key);
-    const model = genAI.getGenerativeModel({
-      model: MODEL,
-      generationConfig: { temperature: 0.7, maxOutputTokens: 1024 },
-    });
-    const result = await model.generateContent(prompt);
-    try {
-      const usage = result.response.usageMetadata;
-      if (usage) {
-        db.prepare(
-          `INSERT INTO api_usage_logs (id, service, tokens_in, tokens_out) VALUES (?, 'gemini', ?, ?)`
-        ).run(uuidv4(), usage.promptTokenCount ?? 0, usage.candidatesTokenCount ?? 0);
-      }
-    } catch {}
-    const text = result.response.text().trim();
+    const text = (await runClaude(prompt, { timeoutMs: 90000 })).trim();
     return text || null;
   } catch (err) {
     console.error('[dailyBrief] AI 生成失敗:', err);
@@ -155,6 +123,6 @@ export async function generateDailyBrief(): Promise<string> {
     msg += `\n\n🤖 AI 建議今天做這 3 件事\n${ai}`;
   }
 
-  msg += '\n\n回我一句話就能記錄進度，例如「打卡冥想」「完成今天的挑戰」「新增日記 今天很順利」';
+  msg += '\n\n有做什麼直接回我就好。';
   return msg;
 }
