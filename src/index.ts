@@ -17,13 +17,19 @@ import aiRouter from './routes/ai';
 import usageRouter from './routes/usage';
 import calendarRouter from './routes/calendar';
 import newsRouter from './routes/news';
+import lineRouter from './routes/line';
 import { startScheduler } from './modules/scheduler';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({
+  verify: (req, _res, buf) => {
+    // 保留原始 body 供 LINE webhook 簽章驗證
+    (req as any).rawBody = buf;
+  },
+}));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 app.use('/api/goals', goalsRouter);
@@ -40,6 +46,7 @@ app.use('/api/ai', aiRouter);
 app.use('/api/usage', usageRouter);
 app.use('/api/calendar', calendarRouter);
 app.use('/api/news', newsRouter);
+app.use('/api/line', lineRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

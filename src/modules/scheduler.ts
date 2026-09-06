@@ -3,6 +3,8 @@ import db from '../db/database';
 import { sendMorningEmail, sendEveningReminder, sendClaudeUsageAlert } from './emailService';
 import { generateWeeklyReport } from './weeklyEval';
 import { fetchClaudeOAuthUsage } from './claudeOAuthUsage';
+import { isLineConfigured, broadcastToActive } from './lineService';
+import { generateDailyBrief } from './dailyBrief';
 import { SQL_TODAY } from '../utils/date';
 
 // 冷卻追蹤：避免在同一視窗內重複發警示（key: '5h' | '7d'，value: 上次發送時間 ms）
@@ -16,6 +18,20 @@ export function startScheduler(): void {
     await sendMorningEmail();
   }, { timezone: 'Asia/Taipei' });
 
+  // 每天 LINE_PUSH_HOUR（預設 07:00）推播每日任務到 LINE
+  const pushHour = Math.min(Math.max(parseInt(process.env.LINE_PUSH_HOUR || '7', 10) || 7, 0), 23);
+  cron.schedule(`0 ${pushHour} * * *`, async () => {
+    if (!isLineConfigured()) return;
+    try {
+      console.log('[scheduler] 觸發：LINE 每日任務推播');
+      const text = await generateDailyBrief();
+      const count = await broadcastToActive(text);
+      console.log(`[scheduler] LINE 每日推播已送出（${count} 位收件人）`);
+    } catch (err) {
+      console.error('[scheduler] LINE 每日推播失敗:', err);
+    }
+  }, { timezone: 'Asia/Taipei' });
+
   // 每天晚上 22:00，若未打卡則發連勝危機提醒
   cron.schedule('0 22 * * *', async () => {
     const todayLog = db.prepare(
@@ -24,6 +40,13 @@ export function startScheduler(): void {
     if (!todayLog) {
       console.log('[scheduler] 觸發：晚間未打卡提醒');
       await sendEveningReminder();
+      if (isLineConfigured()) {
+        try {
+          await broadcastToActive('⚠️ 今天的挑戰還沒打卡，連勝快斷了！回我「完成挑戰」或去 App 補打卡。');
+        } catch (err) {
+          console.error('[scheduler] LINE 晚間提醒失敗:', err);
+        }
+      }
     }
   }, { timezone: 'Asia/Taipei' });
 
@@ -60,5 +83,5 @@ export function startScheduler(): void {
     }
   });
 
-  console.log('⏰ 排程器已啟動 (07:00 早晨挑戰 / 22:00 連勝危機警報 / 週日 20:00 AI 週報 / 每 30 分鐘 Claude 用量檢查)');
+  console.log(`⏰ 排程器已啟動 (07:00 早晨挑戰 / ${String(pushHour).padStart(2, '0')}:00 LINE 每日推播 / 22:00 連勝危機警報 / 週日 20:00 AI 週報 / 每 30 分鐘 Claude 用量檢查)`);
 }

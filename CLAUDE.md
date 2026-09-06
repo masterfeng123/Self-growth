@@ -48,6 +48,7 @@ src/
     projects.ts         — 專案監控（含 Debug Log 整合）
     debugLogs.ts        — Debug Log
     calendar.ts         — 行事曆
+    line.ts             — LINE webhook（收訊息→AI 助理）+ /test-push /status
     weeklyReport.ts     — AI 週報
     ai.ts               — AI 助理
     usage.ts            — API 使用量（Gemini + Claude OAuth）
@@ -59,6 +60,9 @@ src/
     claudeOAuthUsage.ts — Claude Pro/Max 用量（OAuth token，api.anthropic.com）
     scheduler.ts        — Cron 排程（06:00 換日）
     emailService.ts     — Gmail 通知
+    lineService.ts      — LINE Messaging API 封裝（驗簽 / push / reply / 收件人表）
+    dailyBrief.ts       — 每日 LINE 推播內容（今日挑戰＋行程＋未打卡習慣＋AI 建議 3 件事）
+    upcoming.ts         — 近期行程/目標/里程碑查詢（calendar 與 LINE 共用）
 public/
   index.html            — 前端 SPA
   css/style.css
@@ -87,6 +91,17 @@ public/
 - 60 秒 in-memory cache 避免頻繁呼叫
 - **已知限制**：OAuth refresh（`client_id`）尚未實作，需靠 Claude Code 更新 credentials
 
+### LINE 整合
+- 用 **LINE Messaging API**（官方帳號 + Messaging channel），LINE Notify 已停用
+- **推播**：伺服器 outbound 呼叫 `api.line.me`，內網即可，不需公網 IP
+- **收訊息**：只能靠 webhook（`POST /api/line/webhook`），需 Cloudflare Tunnel 之類把該路徑對外
+  - 驗簽：`x-line-signature` = HMAC-SHA256(raw body, CHANNEL_SECRET) base64
+  - `src/index.ts` 的 `express.json({ verify })` 保留 `req.rawBody` 供驗簽
+- 收件人存 `line_recipients` 表（首次傳訊息 / follow 時自動 upsert），單人也用表
+- 收到文字訊息 → `geminiAgent.chat()` → `replyMessage` 回覆（省額度，不用 push）
+- 每日推播排程在 `scheduler.ts`，時間由 `LINE_PUSH_HOUR` 控制（預設 07:00 Asia/Taipei）
+- 設定步驟見 `docs/LINE.md`
+
 ### 資料庫遷移
 - 使用 `safeAlter()` 安全新增欄位（已存在時靜默跳過）
 - 所有 `CREATE TABLE` 使用 `IF NOT EXISTS`
@@ -109,6 +124,9 @@ GEMINI_KEY_4=...
 EMAIL_USER=...     # Gmail，選填
 EMAIL_PASS=...
 EMAIL_TO=...
+LINE_CHANNEL_ACCESS_TOKEN=...   # LINE Messaging API，選填
+LINE_CHANNEL_SECRET=...
+LINE_PUSH_HOUR=7                # 每日推播時間（0-23），預設 7
 ```
 
 ## .gitignore 重要排除項
@@ -135,6 +153,7 @@ data/          ← 使用者資料（SQLite）不上傳
 | AI 助理 | `/api/ai/chat` | Gemini function calling，8 個工具 |
 | Claude 用量 | `/api/usage/claude/oauth` | 5h/7d 用量視窗 |
 | 今日面板 | `/api/calendar/upcoming` | 近 7 天行程 + 目標截止提醒 |
+| LINE 助理 | `/api/line/*` | 每日推播今日任務；使用者傳訊息→轉 geminiAgent 記錄 |
 
 ## GitHub
 - Branch：`main`

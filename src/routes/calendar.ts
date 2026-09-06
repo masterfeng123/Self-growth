@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../db/database';
+import { getUpcoming } from '../modules/upcoming';
 
 const router = Router();
 
@@ -28,32 +29,7 @@ router.get('/', (req: Request, res: Response) => {
 router.get('/upcoming', (req: Request, res: Response) => {
   try {
     const days = Math.min(parseInt(req.query.days as string) || 7, 30);
-    const events = db.prepare(
-      `SELECT * FROM calendar_events
-       WHERE date >= date('now','localtime')
-         AND date <= date('now','localtime','+${days} days')
-       ORDER BY date, time`
-    ).all();
-
-    const goals = db.prepare(
-      `SELECT id, title, target_date, horizon FROM goals
-       WHERE status != 'completed' AND target_date IS NOT NULL
-         AND target_date >= date('now','localtime')
-         AND target_date <= date('now','localtime','+${days} days')
-       ORDER BY target_date`
-    ).all();
-
-    const milestones = db.prepare(
-      `SELECT pm.id, pm.title, pm.due_date, p.name as project_name
-       FROM project_milestones pm
-       JOIN projects p ON p.id = pm.project_id
-       WHERE pm.done = 0 AND pm.due_date IS NOT NULL
-         AND pm.due_date >= date('now','localtime')
-         AND pm.due_date <= date('now','localtime','+${days} days')
-       ORDER BY pm.due_date`
-    ).all();
-
-    res.json({ success: true, data: { events, goals, milestones } });
+    res.json({ success: true, data: getUpcoming(days) });
   } catch {
     res.status(500).json({ success: false, message: '無法取得即將到來事項' });
   }
