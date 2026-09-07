@@ -88,7 +88,26 @@ function staticSection(ctx: BriefContext): string {
     for (const h of ctx.habits) lines.push(`• ${h.title}`);
   }
 
+  const spend = spendingLine();
+  if (spend) lines.push('', spend);
+
   return lines.join('\n');
+}
+
+/** 昨天花費 + 本月累計（有記帳才回） */
+function spendingLine(): string | null {
+  try {
+    const y = (db.prepare(
+      `SELECT COALESCE(SUM(amount),0) AS s FROM expenses WHERE spent_on = date('now','localtime','-1 day')`
+    ).get() as any).s as number;
+    const m = (db.prepare(
+      `SELECT COALESCE(SUM(amount),0) AS s FROM expenses WHERE strftime('%Y-%m',spent_on) = strftime('%Y-%m','now','localtime')`
+    ).get() as any).s as number;
+    if (m === 0) return null;
+    return `💰 昨天花了 $${Math.round(y)}｜本月累計 $${Math.round(m)}`;
+  } catch {
+    return null;
+  }
 }
 
 async function aiSuggestions(ctx: BriefContext): Promise<string | null> {

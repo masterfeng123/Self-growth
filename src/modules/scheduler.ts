@@ -50,6 +50,31 @@ export function startScheduler(): void {
     }
   }, { timezone: 'Asia/Taipei' });
 
+  // 每天 21:00 檢查記帳預算，接近或超支就 LINE 提醒（一天一次）
+  cron.schedule('0 21 * * *', async () => {
+    if (!isLineConfigured()) return;
+    try {
+      const bRow = db.prepare(`SELECT value FROM app_settings WHERE key = 'monthly_budget'`).get() as any;
+      const budget = bRow ? parseFloat(bRow.value) : NaN;
+      if (!Number.isFinite(budget) || budget <= 0) return;
+
+      const spent = (db.prepare(
+        `SELECT COALESCE(SUM(amount),0) AS s FROM expenses WHERE strftime('%Y-%m',spent_on) = strftime('%Y-%m','now','localtime')`
+      ).get() as any).s as number;
+
+      const now = Date.now();
+      if (spent > budget && (!lastAlertSent['budget'] || now - lastAlertSent['budget'] > ALERT_COOLDOWN_MS)) {
+        await broadcastToActive(`💸 本月超支 $${Math.round(spent - budget)} 了（花了 $${Math.round(spent)}／預算 $${Math.round(budget)}）`);
+        lastAlertSent['budget'] = now;
+      } else if (spent >= budget * 0.8 && spent <= budget && (!lastAlertSent['budget80'] || now - lastAlertSent['budget80'] > ALERT_COOLDOWN_MS)) {
+        await broadcastToActive(`⚠️ 本月已花 $${Math.round(spent)}／預算 $${Math.round(budget)}，剩 $${Math.round(budget - spent)}`);
+        lastAlertSent['budget80'] = now;
+      }
+    } catch (err) {
+      console.error('[scheduler] 預算檢查失敗:', err);
+    }
+  }, { timezone: 'Asia/Taipei' });
+
   // 每週日 20:00 自動生成 AI 成長週報
   cron.schedule('0 20 * * 0', async () => {
     console.log('[scheduler] 觸發：每週 AI 成長評價生成');
@@ -83,5 +108,5 @@ export function startScheduler(): void {
     }
   });
 
-  console.log(`⏰ 排程器已啟動 (07:00 早晨挑戰 / ${String(pushHour).padStart(2, '0')}:00 LINE 每日推播 / 22:00 連勝危機警報 / 週日 20:00 AI 週報 / 每 30 分鐘 Claude 用量檢查)`);
+  console.log(`⏰ 排程器已啟動 (07:00 早晨挑戰 / ${String(pushHour).padStart(2, '0')}:00 LINE 每日推播 / 21:00 預算檢查 / 22:00 連勝危機警報 / 週日 20:00 AI 週報 / 每 30 分鐘 Claude 用量檢查)`);
 }

@@ -125,6 +125,37 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'add_expense',
+    description: '記一筆花費（記帳）。使用者說「午餐 120」「星巴克花了 150」這種就用這個',
+    parameters: {
+      type: 'object',
+      properties: {
+        item: { type: 'string', description: '買了什麼／花在哪' },
+        amount: { type: 'number', description: '金額（新台幣，正數）' },
+        category: { type: 'string', enum: ['食', '行', '樂', '購物', '居住', '醫療', '其他'], description: '分類' },
+        date: { type: 'string', description: '日期 YYYY-MM-DD（可選，預設今天）' },
+      },
+      required: ['item', 'amount'],
+    },
+  },
+  {
+    name: 'get_spending',
+    description: '查花費：本週、本月、上月各花多少、有沒有超預算。使用者問「這週花多少」「這個月花了多少」就用這個',
+    parameters: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'add_food_log',
+    description: '記錄使用者吃了什麼（減肥用）。「剛吃了雞排飯」「午餐便當」這種',
+    parameters: {
+      type: 'object',
+      properties: {
+        description: { type: 'string', description: '吃了什麼' },
+        date: { type: 'string', description: '日期 YYYY-MM-DD（可選，預設今天）' },
+      },
+      required: ['description'],
+    },
+  },
+  {
     name: 'get_dashboard',
     description: '取得目前的成長數據摘要（XP、連勝、習慣、目標數量等）',
     parameters: { type: 'object', properties: {}, required: [] },
@@ -199,6 +230,40 @@ export async function executeTool(name: string, args: any): Promise<string> {
       db.prepare(`INSERT INTO debug_logs (id, title, content, severity, tags) VALUES (?, ?, ?, ?, ?)`)
         .run(id, args.title, args.content, args.severity ?? 'info', args.tags ?? '');
       return `Debug Log「${args.title}」已記錄`;
+    }
+    case 'add_expense': {
+      const { normalizeCategory } = await import('../routes/expenses');
+      const amt = Number(args.amount);
+      if (!Number.isFinite(amt) || amt <= 0) return `金額看不懂：${args.amount}`;
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(args.date ?? '') ? args.date : new Date().toLocaleDateString('sv');
+      db.prepare(`INSERT INTO expenses (id, item, amount, category, spent_on) VALUES (?, ?, ?, ?, ?)`)
+        .run(uuidv4(), String(args.item ?? '未命名').trim(), amt, normalizeCategory(args.category), date);
+      return `記帳：${args.item} $${amt}`;
+    }
+    case 'add_food_log': {
+      const desc = String(args.description ?? '').trim();
+      if (!desc) return `沒說吃什麼`;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(args.date ?? '')) {
+        db.prepare(`INSERT INTO food_logs (id, description, eaten_at) VALUES (?, ?, ?)`)
+          .run(uuidv4(), desc, `${args.date} 12:00:00`);
+      } else {
+        db.prepare(`INSERT INTO food_logs (id, description) VALUES (?, ?)`).run(uuidv4(), desc);
+      }
+      return `吃的記好了：${desc}`;
+    }
+    case 'get_spending': {
+      const wk = (db.prepare(
+        `SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE spent_on >= date('now','localtime','-' || ((strftime('%w','now','localtime')+6)%7) || ' days')`
+      ).get() as any).s;
+      const mo = (db.prepare(
+        `SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE strftime('%Y-%m',spent_on) = strftime('%Y-%m','now','localtime')`
+      ).get() as any).s;
+      const lm = (db.prepare(
+        `SELECT COALESCE(SUM(amount),0) s FROM expenses WHERE strftime('%Y-%m',spent_on) = strftime('%Y-%m','now','localtime','-1 month')`
+      ).get() as any).s;
+      const bRow = db.prepare(`SELECT value FROM app_settings WHERE key='monthly_budget'`).get() as any;
+      const budget = bRow ? parseFloat(bRow.value) : null;
+      return JSON.stringify({ week: Math.round(wk), month: Math.round(mo), lastMonth: Math.round(lm), budget, overBudget: budget != null && mo > budget });
     }
     case 'get_dashboard': {
       const profile = db.prepare(`SELECT * FROM user_profile WHERE id = 1`).get() as any;

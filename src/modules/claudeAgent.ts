@@ -55,6 +55,7 @@ ${toolsAsText()}
 今天：${new Date().toLocaleDateString('sv')}（日期用 YYYY-MM-DD）
 使用者說：${userMessage}
 
+規則：item / description / title 這類文字直接照抄使用者原文，不要改寫、不要轉成簡體。
 只輸出 JSON。純聊天、問候、抱怨心情但沒具體完成事項 → {"do": []}`;
 }
 
@@ -74,7 +75,7 @@ function normalizeActions(parsed: any): { tool: string; args: any }[] {
 }
 
 /* ── 3. 拿到結果後用人設口吻講一句 ── */
-async function phrase(userMessage: string, results: string[]): Promise<string> {
+export async function phrase(userMessage: string, results: string[]): Promise<string> {
   const prompt = `他剛說：${userMessage}
 你已經幫他處理好了：
 ${results.map(r => `- ${r}`).join('\n')}

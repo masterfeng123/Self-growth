@@ -56,6 +56,8 @@ document.querySelectorAll('nav a[data-page], .tab-btn[data-page]').forEach(link 
     if (page === 'debuglog')     loadDebugLogs();
     if (page === 'calendar')     loadCalendar();
     if (page === 'news')         { loadNews(); loadWeeklySummary(); }
+    if (page === 'expenses')     loadExpenses();
+    if (page === 'food')         loadFood();
   });
 });
 
@@ -74,6 +76,8 @@ function navigateTo(page) {
   if (page === 'debuglog')     loadDebugLogs();
   if (page === 'calendar')     loadCalendar();
   if (page === 'news')         { loadNews(); loadWeeklySummary(); }
+  if (page === 'expenses')     loadExpenses();
+  if (page === 'food')         loadFood();
 }
 
 function toast(msg, isError = false) {
@@ -2205,6 +2209,134 @@ document.addEventListener('click', e => {
   tab.classList.add('active');
   _newsCat = tab.dataset.cat;
   renderNews();
+});
+
+// ════════════════════════════════════════
+//  記帳
+// ════════════════════════════════════════
+const EXP_CAT_LABEL = { food:'食', transport:'行', fun:'樂', shopping:'購物', home:'居住', health:'醫療', other:'其他' };
+const _money = n => '$' + Math.round(n).toLocaleString('en-US');
+
+async function loadExpenses() {
+  const [sumRes, listRes] = await Promise.all([
+    apiFetch('/expenses/summary'),
+    apiFetch('/expenses'),
+  ]);
+  const s = sumRes.data || {};
+  const list = listRes.data || [];
+
+  // 摘要卡
+  let budgetCard = '';
+  if (s.budget != null) {
+    const pct = Math.min(100, Math.round((s.month / s.budget) * 100));
+    const over = s.overBudget;
+    budgetCard = `
+      <div class="exp-card">
+        <div class="exp-card-label">本月預算</div>
+        <div class="exp-card-val ${over ? 'exp-over' : ''}">${_money(s.month)} / ${_money(s.budget)}</div>
+        <div class="exp-bar-track"><div class="exp-bar-fill ${over ? 'exp-over' : ''}" style="width:${pct}%"></div></div>
+        <div class="exp-card-sub">${over ? '超支 ' + _money(-s.remaining) : '剩 ' + _money(s.remaining)}</div>
+      </div>`;
+  }
+  document.getElementById('exp-summary').innerHTML = `
+    <div class="exp-card"><div class="exp-card-label">本週（週一起）</div><div class="exp-card-val">${_money(s.week || 0)}</div></div>
+    <div class="exp-card"><div class="exp-card-label">本月</div><div class="exp-card-val">${_money(s.month || 0)}</div><div class="exp-card-sub">上月 ${_money(s.lastMonth || 0)}</div></div>
+    ${budgetCard}`;
+
+  // 分類長條
+  const cats = s.byCategory || [];
+  const maxCat = Math.max(1, ...cats.map(c => c.total));
+  document.getElementById('exp-by-category').innerHTML = cats.length ? `
+    <div class="exp-catbars">
+      ${cats.map(c => `
+        <div class="exp-catbar-row">
+          <span class="exp-catbar-name">${c.label}</span>
+          <div class="exp-catbar-track"><div class="exp-catbar-fill" style="width:${(c.total / maxCat) * 100}%"></div></div>
+          <span class="exp-catbar-val">${_money(c.total)}</span>
+        </div>`).join('')}
+    </div>` : '';
+
+  // 明細（依日期分組）
+  if (!list.length) { document.getElementById('exp-list').innerHTML = '<div class="empty-state">本月還沒有記帳</div>'; return; }
+  const byDay = {};
+  list.forEach(e => { (byDay[e.spent_on] = byDay[e.spent_on] || []).push(e); });
+  document.getElementById('exp-list').innerHTML = Object.keys(byDay).sort().reverse().map(day => {
+    const dayTotal = byDay[day].reduce((a, e) => a + e.amount, 0);
+    return `
+      <div class="exp-day">
+        <div class="exp-day-head"><span>${day}</span><span>${_money(dayTotal)}</span></div>
+        ${byDay[day].map(e => `
+          <div class="exp-row">
+            <span class="exp-tag">${EXP_CAT_LABEL[e.category] || e.category}</span>
+            <span class="exp-item">${escExp(e.item)}</span>
+            <span class="exp-amt">${_money(e.amount)}</span>
+            <button class="exp-del" onclick="delExpense('${e.id}')">✕</button>
+          </div>`).join('')}
+      </div>`;
+  }).join('');
+}
+
+function escExp(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+async function delExpense(id) {
+  await apiFetch('/expenses/' + id, { method: 'DELETE' });
+  toast('已刪除'); loadExpenses();
+}
+
+async function setBudget() {
+  const cur = (await apiFetch('/expenses/summary')).data?.budget;
+  const v = prompt('每月預算（留空或 0 取消）', cur ?? '');
+  if (v === null) return;
+  const { success } = await apiFetch('/expenses/budget', { method: 'PUT', body: JSON.stringify({ amount: Number(v) || 0 }) });
+  if (success) { toast('已更新'); loadExpenses(); }
+}
+
+document.getElementById('expense-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = Object.fromEntries(new FormData(e.target).entries());
+  b.amount = Number(b.amount);
+  if (!b.spent_on) delete b.spent_on;
+  const { success } = await apiFetch('/expenses', { method: 'POST', body: JSON.stringify(b) });
+  if (success) { toast('記好了'); e.target.reset(); loadExpenses(); }
+  else toast('失敗', true);
+});
+
+// ════════════════════════════════════════
+//  飲食記錄
+// ════════════════════════════════════════
+async function loadFood() {
+  const { data } = await apiFetch('/food-logs');
+  const el = document.getElementById('food-list');
+  if (!data || !data.length) { el.innerHTML = '<div class="empty-state">還沒有飲食記錄</div>'; return; }
+  const byDay = {};
+  data.forEach(f => { const d = f.eaten_at.slice(0, 10); (byDay[d] = byDay[d] || []).push(f); });
+  el.innerHTML = Object.keys(byDay).sort().reverse().map(day => `
+    <div class="exp-day">
+      <div class="exp-day-head"><span>${day}</span><span>${byDay[day].length} 餐</span></div>
+      ${byDay[day].map(f => `
+        <div class="food-row">
+          ${f.photo ? `<a href="/api/food-logs/photo/${f.id}" target="_blank"><img class="food-thumb" src="/api/food-logs/photo/${f.id}" alt=""></a>` : '<span class="food-thumb food-thumb-empty">🍽️</span>'}
+          <div class="food-body">
+            <div class="food-desc">${escExp(f.description) || '<span style="color:var(--text-muted)">（待補充）</span>'}</div>
+            <div class="food-time">${f.eaten_at.slice(11, 16)}</div>
+          </div>
+          <button class="exp-del" onclick="delFood('${f.id}')">✕</button>
+        </div>`).join('')}
+    </div>`).join('');
+}
+
+async function delFood(id) {
+  await apiFetch('/food-logs/' + id, { method: 'DELETE' });
+  toast('已刪除'); loadFood();
+}
+
+document.getElementById('food-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const b = Object.fromEntries(new FormData(e.target).entries());
+  if (!b.eaten_at) delete b.eaten_at;
+  const { success } = await apiFetch('/food-logs', { method: 'POST', body: JSON.stringify(b) });
+  if (success) { toast('記好了'); e.target.reset(); loadFood(); }
+  else toast('失敗', true);
 });
 
 // ════════════════════════════════════════

@@ -48,7 +48,9 @@ src/
     projects.ts         — 專案監控（含 Debug Log 整合）
     debugLogs.ts        — Debug Log
     calendar.ts         — 行事曆
-    line.ts             — LINE webhook（收訊息→AI 助理）+ /test-push /status
+    expenses.ts         — 記帳（品項/金額/分類/日期、週月合計、每月預算）
+    foodLogs.ts         — 飲食記錄（吃什麼 + LINE 照片，data/food_photos/）
+    line.ts             — LINE webhook（文字→AI 助理、圖片→飲食照片）+ /test-push /status
     weeklyReport.ts     — AI 週報
     ai.ts               — AI 助理
     usage.ts            — API 使用量（Gemini + Claude OAuth）
@@ -158,7 +160,9 @@ data/          ← 使用者資料（SQLite）不上傳
 | AI 助理 | `/api/ai/chat` | claude -p 回傳 JSON，8 個工具 |
 | Claude 用量 | `/api/usage/claude/oauth` | 5h/7d 用量視窗 |
 | 今日面板 | `/api/calendar/upcoming` | 近 7 天行程 + 目標截止提醒 |
-| LINE 助理 | `/api/line/*` | 每日推播今日任務；使用者傳訊息→轉 claudeAgent 記錄 |
+| LINE 助理 | `/api/line/*` | 每日推播今日任務；文字→claudeAgent；圖片→飲食照片 |
+| 記帳 | `/api/expenses` | 品項/金額/7 分類/日期，本週(週一起)/本月合計，每月預算超支提醒(21:00) |
+| 飲食記錄 | `/api/food-logs` | 只記吃什麼；LINE 傳照片→存 data/food_photos/→下一句文字補說明 |
 
 ## GitHub
 - Branch：`main`

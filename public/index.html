@@ -21,6 +21,8 @@
   <a data-page="debuglog">Debug Log</a>
   <a data-page="calendar">行事曆</a>
   <a data-page="news">新聞</a>
+  <a data-page="expenses">記帳</a>
+  <a data-page="food">飲食</a>
   <div id="nav-level" class="nav-level" style="display:none">
     <span id="nav-level-text"></span>
     <div class="nav-xp-track"><div id="nav-xp-fill" class="nav-xp-fill"></div></div>
@@ -470,9 +472,56 @@
       <button class="btn btn-primary" id="gen-report-btn" onclick="generateReport()">✨ 立即生成本週評價</button>
     </div>
     <p style="color:var(--text-muted);font-size:.88rem;margin-bottom:1.5rem">
-      每週日 20:00 自動生成 · 也可手動觸發 · 需設定 <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">GEMINI_API_KEY</code>
+      每週日 20:00 自動生成 · 也可手動觸發 · 使用本機 <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">claude -p</code>
     </p>
     <div id="weekly-report-content"></div>
+  </div>
+
+  <!-- ── 記帳頁 ── -->
+  <div id="expenses" class="page">
+    <div class="top-bar">
+      <h2>💰 記帳</h2>
+      <button class="btn btn-sm" onclick="setBudget()">設定每月預算</button>
+    </div>
+
+    <div class="exp-cards" id="exp-summary"></div>
+
+    <form id="expense-form" class="exp-form">
+      <input type="text" name="item" placeholder="品項" required>
+      <input type="number" name="amount" placeholder="金額" min="0" step="1" required>
+      <select name="category">
+        <option value="food">食</option>
+        <option value="transport">行</option>
+        <option value="fun">樂</option>
+        <option value="shopping">購物</option>
+        <option value="home">居住</option>
+        <option value="health">醫療</option>
+        <option value="other" selected>其他</option>
+      </select>
+      <input type="date" name="spent_on">
+      <button type="submit" class="btn btn-primary">記一筆</button>
+    </form>
+
+    <div id="exp-by-category"></div>
+    <div id="exp-list"></div>
+  </div>
+
+  <!-- ── 飲食頁 ── -->
+  <div id="food" class="page">
+    <div class="top-bar">
+      <h2>🍱 飲食記錄</h2>
+    </div>
+    <p style="color:var(--text-muted);font-size:.85rem;margin-bottom:1rem">
+      也可以直接在 LINE 傳食物照片，再打字說吃了什麼
+    </p>
+
+    <form id="food-form" class="exp-form">
+      <input type="text" name="description" placeholder="吃了什麼" required style="flex:2">
+      <input type="date" name="eaten_at">
+      <button type="submit" class="btn btn-primary">記錄</button>
+    </form>
+
+    <div id="food-list"></div>
   </div>
 
 </main>
@@ -993,6 +1042,14 @@
   <button class="tab-btn" data-page="news">
     <span class="tab-icon">📰</span>
     <span class="tab-label">新聞</span>
+  </button>
+  <button class="tab-btn" data-page="expenses">
+    <span class="tab-icon">💰</span>
+    <span class="tab-label">記帳</span>
+  </button>
+  <button class="tab-btn" data-page="food">
+    <span class="tab-icon">🍱</span>
+    <span class="tab-label">飲食</span>
   </button>
 </div>
 

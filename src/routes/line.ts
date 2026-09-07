@@ -1,4 +1,7 @@
 import { Router, Request, Response } from 'express';
+import { v4 as uuidv4 } from 'uuid';
+import fs from 'fs';
+import path from 'path';
 import {
   isLineConfigured,
   verifySignature,
@@ -7,11 +10,18 @@ import {
   upsertRecipient,
   getActiveRecipients,
   broadcastToActive,
+  downloadContent,
 } from '../modules/lineService';
 import { generateDailyBrief } from '../modules/dailyBrief';
-import { chat } from '../modules/claudeAgent';
+import { chat, phrase } from '../modules/claudeAgent';
+import db from '../db/database';
+import { FOOD_PHOTO_DIR } from './foodLogs';
 
 const router = Router();
+
+// userId → 剛傳照片但還沒說吃什麼的那筆 food_log（10 分鐘內有效）
+const pendingPhoto = new Map<string, { foodLogId: string; at: number }>();
+const PENDING_TTL = 10 * 60 * 1000;
 
 // GET /api/line/status
 router.get('/status', (_req: Request, res: Response) => {
@@ -85,18 +95,54 @@ async function handleEvent(event: any): Promise<void> {
     return;
   }
 
-  if (event.type === 'message' && event.message?.type === 'text' && userId) {
+  if (event.type !== 'message' || !userId) return;
+
+  // ── 圖片訊息：存成飲食照片，等下一句文字補說明 ──
+  if (event.message?.type === 'image') {
     await upsertRecipient(userId);
-    const userText: string = event.message.text ?? '';
     try {
-      const result = await chat(userText, []);
-      if (event.replyToken) await replyMessage(event.replyToken, result.reply || '嗯');
+      const buf = await downloadContent(event.message.id);
+      if (!buf) throw new Error('下載失敗');
+      const fname = `${uuidv4()}.jpg`;
+      fs.writeFileSync(path.join(FOOD_PHOTO_DIR, fname), buf);
+      const foodLogId = uuidv4();
+      db.prepare(`INSERT INTO food_logs (id, description, photo) VALUES (?, '', ?)`).run(foodLogId, fname);
+      pendingPhoto.set(userId, { foodLogId, at: Date.now() });
+      if (event.replyToken) await replyMessage(event.replyToken, '收到 吃了啥 直接打給我');
     } catch (err) {
-      console.error('[line] AI 處理失敗:', err);
-      if (event.replyToken) {
-        await replyMessage(event.replyToken, '痾 剛剛卡住了 再講一次');
-      }
+      console.error('[line] 圖片處理失敗:', err);
+      if (event.replyToken) await replyMessage(event.replyToken, '痾 照片存不起來 等等再傳');
     }
+    return;
+  }
+
+  if (event.message?.type !== 'text') return; // 貼圖、語音等略過
+
+  await upsertRecipient(userId);
+  const userText: string = event.message.text ?? '';
+
+  // ── 剛傳過照片 → 這句話當作那張照片的說明 ──
+  const pending = pendingPhoto.get(userId);
+  if (pending && Date.now() - pending.at < PENDING_TTL) {
+    pendingPhoto.delete(userId);
+    try {
+      db.prepare(`UPDATE food_logs SET description = ? WHERE id = ?`).run(userText.trim(), pending.foodLogId);
+      const reply = await phrase(userText, [`吃的記好了（含照片）：${userText.trim()}`]);
+      if (event.replyToken) await replyMessage(event.replyToken, reply);
+    } catch (err) {
+      console.error('[line] 照片說明更新失敗:', err);
+      if (event.replyToken) await replyMessage(event.replyToken, '記好了');
+    }
+    return;
+  }
+  pendingPhoto.delete(userId);
+
+  try {
+    const result = await chat(userText, []);
+    if (event.replyToken) await replyMessage(event.replyToken, result.reply || '嗯');
+  } catch (err) {
+    console.error('[line] AI 處理失敗:', err);
+    if (event.replyToken) await replyMessage(event.replyToken, '痾 剛剛卡住了 再講一次');
   }
 }
 

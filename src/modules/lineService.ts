@@ -67,6 +67,24 @@ export async function replyMessage(replyToken: string, text: string): Promise<vo
   });
 }
 
+/** 下載使用者傳來的圖片/檔案內容 */
+export async function downloadContent(messageId: string): Promise<Buffer | null> {
+  if (!isLineConfigured()) return null;
+  try {
+    const res = await fetch(`https://api-data.line.me/v2/bot/message/${messageId}/content`, {
+      headers: { Authorization: `Bearer ${token()}` },
+    });
+    if (!res.ok) {
+      console.error(`[line] 下載內容失敗 ${res.status}`);
+      return null;
+    }
+    return Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    console.error('[line] downloadContent 例外:', err);
+    return null;
+  }
+}
+
 export async function getProfile(userId: string): Promise<{ displayName?: string } | null> {
   if (!isLineConfigured()) return null;
   try {

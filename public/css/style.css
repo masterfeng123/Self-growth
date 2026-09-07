@@ -3171,3 +3171,52 @@ textarea { min-height: 100px; resize: vertical; }
 @media (max-width: 600px) {
   .news-list { grid-template-columns: 1fr; }
 }
+
+/* ── 記帳 / 飲食 ── */
+.exp-cards { display: flex; gap: .8rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+.exp-card {
+  flex: 1; min-width: 150px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; padding: .9rem 1rem;
+}
+.exp-card-label { font-size: .78rem; color: var(--text-muted); margin-bottom: .3rem; }
+.exp-card-val { font-size: 1.4rem; font-weight: 700; color: var(--text); }
+.exp-card-val.exp-over { color: var(--danger); }
+.exp-card-sub { font-size: .75rem; color: var(--text-muted); margin-top: .25rem; }
+.exp-bar-track { height: 6px; background: var(--surface2); border-radius: 99px; margin-top: .5rem; overflow: hidden; }
+.exp-bar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
+.exp-bar-fill.exp-over { background: var(--danger); }
+
+.exp-form { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+.exp-form input, .exp-form select {
+  padding: .55rem .7rem; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font-size: .9rem; flex: 1; min-width: 90px;
+}
+.exp-form button { flex: 0 0 auto; }
+
+.exp-catbars { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: .9rem 1rem; margin-bottom: 1.2rem; }
+.exp-catbar-row { display: flex; align-items: center; gap: .7rem; margin: .35rem 0; font-size: .85rem; }
+.exp-catbar-name { width: 2.5rem; color: var(--text-2); flex: 0 0 auto; }
+.exp-catbar-track { flex: 1; height: 8px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+.exp-catbar-fill { height: 100%; background: var(--accent); border-radius: 99px; }
+.exp-catbar-val { width: 4rem; text-align: right; color: var(--text-muted); flex: 0 0 auto; }
+
+.exp-day { margin-bottom: 1rem; }
+.exp-day-head { display: flex; justify-content: space-between; font-size: .8rem; color: var(--text-muted); padding: .3rem 0; border-bottom: 1px solid var(--border); margin-bottom: .3rem; }
+.exp-row, .food-row { display: flex; align-items: center; gap: .7rem; padding: .5rem .2rem; border-bottom: 1px solid var(--surface2); }
+.exp-tag { flex: 0 0 auto; font-size: .72rem; background: var(--surface2); color: var(--text-2); padding: 2px 8px; border-radius: 99px; }
+.exp-item { flex: 1; color: var(--text); font-size: .9rem; }
+.exp-amt { flex: 0 0 auto; font-weight: 600; color: var(--text); }
+.exp-del { flex: 0 0 auto; background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: .9rem; padding: 2px 6px; }
+.exp-del:hover { color: var(--danger); }
+
+.food-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: 0 0 auto; display: flex; align-items: center; justify-content: center; }
+.food-thumb-empty { background: var(--surface2); font-size: 1.4rem; }
+.food-body { flex: 1; }
+.food-desc { color: var(--text); font-size: .92rem; }
+.food-time { color: var(--text-muted); font-size: .75rem; margin-top: .2rem; }
+
+@media (max-width: 600px) {
+  .exp-cards { flex-direction: column; }
+  .exp-form { flex-direction: column; }
+  .exp-form input, .exp-form select { width: 100%; }
+}
