@@ -79,7 +79,7 @@ async function handleEvent(event: any): Promise<void> {
     if (event.replyToken) {
       await replyMessage(
         event.replyToken,
-        '嗨，之後每天早上會傳你今天要做的事。有做什麼直接跟我講，我幫你記。'
+        '欸嗨 之後每天早上會傳你今天要幹嘛\n有做什麼直接跟我講就好'
       );
     }
     return;
@@ -94,7 +94,7 @@ async function handleEvent(event: any): Promise<void> {
     } catch (err) {
       console.error('[line] AI 處理失敗:', err);
       if (event.replyToken) {
-        await replyMessage(event.replyToken, '欸 剛剛卡住了，再講一次？');
+        await replyMessage(event.replyToken, '痾 剛剛卡住了 再講一次');
       }
     }
   }
