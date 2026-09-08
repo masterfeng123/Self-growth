@@ -1,6 +1,12 @@
 # Self-growth
 
-個人成長管理系統，基於 Node.js + TypeScript + SQLite，部署於本地伺服器（中立環境）。
+個人成長管理系統，基於 Node.js + TypeScript + SQLite，部署於本地伺服器。
+含每日挑戰、目標瀑布、習慣、日記、專案監控、行事曆、AI 週報、記帳、飲食記錄，
+並串接 LINE：每天推播今日任務、在 LINE 上用對話記錄進度、傳食物照片。
+AI 全部走本機 `claude -p`（Claude 訂閱額度，不走 API 付費）。
+
+**要自己動手設定的部分（Claude 登入 / `.env` / LINE bot / cloudflared / 資料安全）
+請看 [`docs/SETUP.md`](docs/SETUP.md)。**
 
 ---
 

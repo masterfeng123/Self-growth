@@ -112,7 +112,7 @@ public/
 - 收到文字訊息 → `claudeAgent.chat()` → `replyMessage`（處理太久 replyToken 過期時自動改 push）
 - 收到圖片 → 存 `data/food_photos/` + 建待補說明的 food_log；下一句文字（10 分內）自動補進去
 - 每日推播排程在 `scheduler.ts`，時間由 `LINE_PUSH_HOUR` 控制（預設 07:00 Asia/Taipei）
-- 設定步驟見 `docs/LINE.md`
+- 使用者要自己做的設定步驟見 `docs/SETUP.md`
 
 ### 資料庫遷移
 - 使用 `safeAlter()` 安全新增欄位（已存在時靜默跳過）
