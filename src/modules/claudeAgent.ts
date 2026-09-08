@@ -39,22 +39,42 @@ function buildChatPrompt(userMessage: string, history: ChatMessage[]): string {
 ${hist ? `\n剛剛的對話：\n${hist}\n` : ''}
 他說：${userMessage}
 
-用你的口氣回他（一到三句）。直接輸出那些話，不要引號、不要 JSON。`;
+用你的口氣回他（一到三句）。直接輸出那些話，不要引號、不要 JSON。
+注意：實際的記錄（行程、記帳、飲食…）是另一個機制在處理，不是你。所以不要說「記好了」「我幫你記下來了」「都排進行事曆了」這種保證完成的話，你只負責陪他聊、回應他。`;
 }
 
 /* ── 2. 抽取要記錄的動作：純資料任務，不影響聊天口氣 ── */
 function buildExtractPrompt(userMessage: string): string {
-  return `判斷使用者這句話有沒有「他已經完成、想記錄或想查詢」的事。有的話用工具表達，沒有就給空陣列。
-只輸出 JSON：{"do": [{"tool": "工具名", "args": {...}}]}
+  const now = new Date();
+  return `從使用者這段話抓出所有「要記錄、要新增、要查詢」的事，每一件對應一個工具呼叫。
+一段話可能包含很多件事（尤其一次講一堆行程時），要全部拆開，一件一個動作，不要漏。
+只輸出 JSON：{"do": [{"tool": "工具名", "args": {...}}, ...]}
 
 工具：
 ${toolsAsText()}
 
-今天：${new Date().toLocaleDateString('sv')} ${new Date().toLocaleDateString('zh-TW', { weekday: 'long' })}（日期一律換算成 YYYY-MM-DD；「這週五」「下週三」要根據今天是星期幾去推算）
+今天：${now.toLocaleDateString('sv')}（${now.toLocaleDateString('zh-TW', { weekday: 'long' })}）
+日期換算規則：
+- 全部換成 YYYY-MM-DD
+- 「這週X／禮拜X」= 本週的那天；「下週X」= 下一週的那天；根據今天星期幾推算
+- 「X號」沒講月份 = 這個月（若已過就下個月）
+- 時間換成 24 小時制 HH:MM（「晚上七點」= 19:00）
+- 每週固定的事（「每週三健身」）先加最近的下一次就好
+
+範例：
+使用者說：週一早上十點開會，週三下午兩點看牙醫，20號要交報告
+輸出（假設今天是 2026-09-08 週一）：
+{"do":[
+ {"tool":"add_calendar_event","args":{"title":"開會","date":"2026-09-08","time":"10:00"}},
+ {"tool":"add_calendar_event","args":{"title":"看牙醫","date":"2026-09-10","time":"14:00"}},
+ {"tool":"add_calendar_event","args":{"title":"交報告","date":"2026-09-20"}}
+]}
+
+規則：title / item / description 直接照抄使用者原文，不要改寫、不要轉簡體。
+
 使用者說：${userMessage}
 
-規則：item / description / title 這類文字直接照抄使用者原文，不要改寫、不要轉成簡體。
-只輸出 JSON。純聊天、問候、抱怨心情但沒具體完成事項 → {"do": []}`;
+只輸出 JSON。純聊天、問候、講心情但沒有具體要記的事 → {"do": []}`;
 }
 
 function normalizeActions(parsed: any): { tool: string; args: any }[] {
@@ -78,7 +98,8 @@ export async function phrase(userMessage: string, results: string[]): Promise<st
 你已經默默幫他把這些記好了：
 ${results.map(r => `- ${r}`).join('\n')}
 
-用你的口氣溫柔地回他一到兩句，讓他知道記好了，有數字就自然帶上。直接輸出那些話。`;
+用你的口氣溫柔地回他一到兩句，讓他知道記好了，有數字就自然帶上。直接輸出那些話。
+一定要用繁體中文，不要出現簡體字。`;
   const out = (await runClaude(prompt, { timeoutMs: 45000, systemPromptReplace: PERSONA })).trim();
   return out || results.join('；');
 }
@@ -87,26 +108,24 @@ export async function chat(
   userMessage: string,
   history: ChatMessage[] = []
 ): Promise<{ reply: string; actions: string[] }> {
-  // 聊天回覆 + 動作抽取 平行跑
-  const [chatOut, extractOut] = await Promise.allSettled([
-    runClaude(buildChatPrompt(userMessage, history), { systemPromptReplace: PERSONA }),
-    runClaude(buildExtractPrompt(userMessage), { timeoutMs: 45000 }),
-  ]);
-
-  const smallTalk =
-    chatOut.status === 'fulfilled' ? chatOut.value.trim().replace(/^["「]|["」]$/g, '') : '嗯';
-
+  // 依序跑（同時開兩個 claude 子行程會不穩）：先抽動作
   let toRun: { tool: string; args: any }[] = [];
-  if (extractOut.status === 'fulfilled') {
-    try {
-      toRun = normalizeActions(extractJson(extractOut.value));
-    } catch {
-      /* 抽不出就當純聊天 */
-    }
+  try {
+    const raw = await runClaude(buildExtractPrompt(userMessage), { timeoutMs: 90000 });
+    toRun = normalizeActions(extractJson(raw));
+  } catch {
+    /* 抽不出就當純聊天 */
   }
 
+  // 沒有要記錄的事 → 純聊天回一句
   if (toRun.length === 0) {
-    return { reply: smallTalk || '嗯', actions: [] };
+    try {
+      const t = (await runClaude(buildChatPrompt(userMessage, history), { systemPromptReplace: PERSONA }))
+        .trim().replace(/^["「]|["」]$/g, '');
+      return { reply: t || '嗯', actions: [] };
+    } catch {
+      return { reply: '嗯', actions: [] };
+    }
   }
 
   const results: string[] = [];
@@ -121,6 +140,6 @@ export async function chat(
   try {
     return { reply: await phrase(userMessage, results), actions: results };
   } catch {
-    return { reply: `${smallTalk}\n（${results.join('；')}）`, actions: results };
+    return { reply: `都記好了：\n${results.join('\n')}`, actions: results };
   }
 }

@@ -128,10 +128,10 @@ async function handleEvent(event: any): Promise<void> {
     try {
       db.prepare(`UPDATE food_logs SET description = ? WHERE id = ?`).run(userText.trim(), pending.foodLogId);
       const reply = await phrase(userText, [`吃的記好了（含照片）：${userText.trim()}`]);
-      if (event.replyToken) await replyMessage(event.replyToken, reply);
+      await replyMessage(event.replyToken, reply, userId);
     } catch (err) {
       console.error('[line] 照片說明更新失敗:', err);
-      if (event.replyToken) await replyMessage(event.replyToken, '記好了，照片也存起來了。');
+      await replyMessage(event.replyToken, '記好了，照片也存起來了。', userId);
     }
     return;
   }
@@ -139,10 +139,10 @@ async function handleEvent(event: any): Promise<void> {
 
   try {
     const result = await chat(userText, []);
-    if (event.replyToken) await replyMessage(event.replyToken, result.reply || '嗯');
+    await replyMessage(event.replyToken, result.reply || '嗯', userId);
   } catch (err) {
     console.error('[line] AI 處理失敗:', err);
-    if (event.replyToken) await replyMessage(event.replyToken, '剛剛有點忙不過來，可以再跟我說一次嗎？');
+    await replyMessage(event.replyToken, '剛剛有點忙不過來，可以再跟我說一次嗎？', userId);
   }
 }
 

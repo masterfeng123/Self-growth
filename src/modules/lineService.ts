@@ -30,10 +30,10 @@ function truncate(text: string): string {
   return text.length > MAX_LEN ? text.slice(0, MAX_LEN - 1) + '…' : text;
 }
 
-async function callLine(pathname: string, body: object): Promise<void> {
+async function callLine(pathname: string, body: object): Promise<boolean> {
   if (!isLineConfigured()) {
     console.log('[line] LINE_CHANNEL_* 未設定，跳過');
-    return;
+    return false;
   }
   try {
     const res = await fetch(`${API_BASE}${pathname}`, {
@@ -47,24 +47,33 @@ async function callLine(pathname: string, body: object): Promise<void> {
     if (!res.ok) {
       const err = await res.text();
       console.error(`[line] ${pathname} 失敗 ${res.status}: ${err}`);
+      return false;
     }
+    return true;
   } catch (err) {
     console.error(`[line] ${pathname} 例外:`, err);
+    return false;
   }
 }
 
-export async function pushMessage(userId: string, text: string): Promise<void> {
-  await callLine('/message/push', {
+export async function pushMessage(userId: string, text: string): Promise<boolean> {
+  return callLine('/message/push', {
     to: userId,
     messages: [{ type: 'text', text: truncate(text) }],
   });
 }
 
-export async function replyMessage(replyToken: string, text: string): Promise<void> {
-  await callLine('/message/reply', {
+/** 回覆使用者訊息；replyToken 過期（處理太久）時自動改用 push */
+export async function replyMessage(replyToken: string, text: string, fallbackUserId?: string): Promise<boolean> {
+  const ok = await callLine('/message/reply', {
     replyToken,
     messages: [{ type: 'text', text: truncate(text) }],
   });
+  if (!ok && fallbackUserId) {
+    console.log('[line] reply 失敗，改用 push');
+    return pushMessage(fallbackUserId, text);
+  }
+  return ok;
 }
 
 /** 下載使用者傳來的圖片/檔案內容 */

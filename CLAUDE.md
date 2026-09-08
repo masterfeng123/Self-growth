@@ -58,8 +58,10 @@ src/
   modules/
     gamification.ts     — XP / 等級 / 成就
     claudeCli.ts        — 呼叫本機 claude -p（stdin 餵 prompt，禁用內建工具）
-    claudeAgent.ts      — AI 助理（claude -p 回傳 JSON → 執行工具）
-    agentTools.ts       — 助理工具定義與執行（8 個工具）
+    claudeAgent.ts      — AI 助理：先抽動作(extract)→執行→用人設口吻回一句(phrase)，依序不平行
+    agentTools.ts       — 助理工具定義與執行（日記/習慣/目標/成就/專案/DebugLog/
+                          行事曆 add_calendar_event,list_schedule/記帳 add_expense,get_spending/
+                          飲食 add_food_log/get_dashboard）
     weeklyEval.ts       — AI 週報生成（claude -p，預設 claude-sonnet-5）
     claudeOAuthUsage.ts — Claude Pro/Max 用量（OAuth token，api.anthropic.com）
     scheduler.ts        — Cron 排程（06:00 換日）
@@ -107,7 +109,8 @@ public/
   - 驗簽：`x-line-signature` = HMAC-SHA256(raw body, CHANNEL_SECRET) base64
   - `src/index.ts` 的 `express.json({ verify })` 保留 `req.rawBody` 供驗簽
 - 收件人存 `line_recipients` 表（首次傳訊息 / follow 時自動 upsert），單人也用表
-- 收到文字訊息 → `claudeAgent.chat()` → `replyMessage` 回覆（省額度，不用 push）
+- 收到文字訊息 → `claudeAgent.chat()` → `replyMessage`（處理太久 replyToken 過期時自動改 push）
+- 收到圖片 → 存 `data/food_photos/` + 建待補說明的 food_log；下一句文字（10 分內）自動補進去
 - 每日推播排程在 `scheduler.ts`，時間由 `LINE_PUSH_HOUR` 控制（預設 07:00 Asia/Taipei）
 - 設定步驟見 `docs/LINE.md`
 
@@ -157,7 +160,7 @@ data/          ← 使用者資料（SQLite）不上傳
 | Debug Log | `/api/debug-logs` | Markdown、嚴重度、連結專案 |
 | 行事曆 | `/api/calendar` | 月曆 + 時間線，支援多天行程 |
 | AI 週報 | `/api/weekly-report` | 每週日 20:00 自動生成 |
-| AI 助理 | `/api/ai/chat` | claude -p 回傳 JSON，8 個工具 |
+| AI 助理 | `/api/ai/chat` | claude -p 回傳 JSON，人設=溫柔穩定的伴侶語氣 |
 | Claude 用量 | `/api/usage/claude/oauth` | 5h/7d 用量視窗 |
 | 今日面板 | `/api/calendar/upcoming` | 近 7 天行程 + 目標截止提醒 |
 | LINE 助理 | `/api/line/*` | 每日推播今日任務；文字→claudeAgent；圖片→飲食照片 |
