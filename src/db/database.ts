@@ -22,7 +22,7 @@ db.exec(`
 
   CREATE TABLE IF NOT EXISTS user_profile (
     id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL DEFAULT 'Justin',
+    name TEXT NOT NULL DEFAULT '我',
     total_xp INTEGER NOT NULL DEFAULT 0,
     current_streak INTEGER NOT NULL DEFAULT 0,
     longest_streak INTEGER NOT NULL DEFAULT 0,
@@ -30,7 +30,7 @@ db.exec(`
     achievements TEXT NOT NULL DEFAULT '[]'
   );
 
-  INSERT OR IGNORE INTO user_profile (id, name) VALUES (1, 'Justin');
+  INSERT OR IGNORE INTO user_profile (id, name) VALUES (1, '我');
 
   CREATE TABLE IF NOT EXISTS goals (
     id TEXT PRIMARY KEY,

@@ -8,6 +8,10 @@ data/
 server.err
 server.log
 
-# Cloudflare Tunnel binary
+# Cloudflare Tunnel
 cloudflared.exe
 cloudflared.log
+
+# 本機開發雜項
+AGENT_LOG.md
+COORDINATION.log
