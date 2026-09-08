@@ -43,7 +43,7 @@ router.post('/register', async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'userId 格式錯誤（應為 U 開頭 + 32 碼十六進位）' });
     }
     await upsertRecipient(userId);
-    await pushMessage(userId, '🌱 已連結 Self-growth！之後每天早上會傳今日任務給你。');
+    await pushMessage(userId, '嗨，我在囉。以後每天早上我會陪你看今天想做的事。');
     res.json({ success: true, data: { recipients: getActiveRecipients().length } });
   } catch (err: any) {
     res.status(500).json({ success: false, message: err?.message ?? '登記失敗' });
@@ -89,7 +89,7 @@ async function handleEvent(event: any): Promise<void> {
     if (event.replyToken) {
       await replyMessage(
         event.replyToken,
-        '欸嗨 之後每天早上會傳你今天要幹嘛\n有做什麼直接跟我講就好'
+        '嗨，我在囉。以後每天早上我會提醒你今天想做的事，白天有做什麼、吃了什麼、花了什麼，都可以跟我說，我幫你記著。'
       );
     }
     return;
@@ -108,10 +108,10 @@ async function handleEvent(event: any): Promise<void> {
       const foodLogId = uuidv4();
       db.prepare(`INSERT INTO food_logs (id, description, photo) VALUES (?, '', ?)`).run(foodLogId, fname);
       pendingPhoto.set(userId, { foodLogId, at: Date.now() });
-      if (event.replyToken) await replyMessage(event.replyToken, '收到 吃了啥 直接打給我');
+      if (event.replyToken) await replyMessage(event.replyToken, '收到了，這餐吃了什麼？跟我說一下我幫你記。');
     } catch (err) {
       console.error('[line] 圖片處理失敗:', err);
-      if (event.replyToken) await replyMessage(event.replyToken, '痾 照片存不起來 等等再傳');
+      if (event.replyToken) await replyMessage(event.replyToken, '照片好像沒存成功，等一下再傳一次好嗎？');
     }
     return;
   }
@@ -131,7 +131,7 @@ async function handleEvent(event: any): Promise<void> {
       if (event.replyToken) await replyMessage(event.replyToken, reply);
     } catch (err) {
       console.error('[line] 照片說明更新失敗:', err);
-      if (event.replyToken) await replyMessage(event.replyToken, '記好了');
+      if (event.replyToken) await replyMessage(event.replyToken, '記好了，照片也存起來了。');
     }
     return;
   }
@@ -142,7 +142,7 @@ async function handleEvent(event: any): Promise<void> {
     if (event.replyToken) await replyMessage(event.replyToken, result.reply || '嗯');
   } catch (err) {
     console.error('[line] AI 處理失敗:', err);
-    if (event.replyToken) await replyMessage(event.replyToken, '痾 剛剛卡住了 再講一次');
+    if (event.replyToken) await replyMessage(event.replyToken, '剛剛有點忙不過來，可以再跟我說一次嗎？');
   }
 }
 

@@ -112,8 +112,8 @@ function spendingLine(): string | null {
 
 async function aiSuggestions(ctx: BriefContext): Promise<string | null> {
   const { events, goals, milestones } = ctx.upcoming;
-  const prompt = `你是個人成長教練。根據以下今日狀態，用繁體中文條列「今天建議完成的 3 件事」。
-每件一行，以「1. 」「2. 」「3. 」開頭，要具體可執行、包含建議的時間或場景（如早上/通勤/睡前），不要客套話、不要標題、不要多餘說明。
+  const prompt = `你是這個人溫柔穩定的另一半，早上幫他看看今天。根據以下狀態，用繁體中文寫「今天可以做的 3 件事」。
+每件一行，以「1. 」「2. 」「3. 」開頭，具體可行、帶上建議的時間或場景（早上/通勤/睡前），語氣像在關心他而不是下指令。不要標題、不要多餘說明。
 
 今日挑戰：「${ctx.challenge.title}」— ${ctx.challenge.description}
 連勝天數：${ctx.streak}
@@ -139,9 +139,9 @@ export async function generateDailyBrief(): Promise<string> {
 
   const ai = await aiSuggestions(ctx);
   if (ai) {
-    msg += `\n\n🤖 AI 建議今天做這 3 件事\n${ai}`;
+    msg += `\n\n💭 今天可以做的 3 件事\n${ai}`;
   }
 
-  msg += '\n\n有做什麼直接回我就好。';
+  msg += '\n\n今天有做什麼、吃了什麼、花了什麼，記得跟我說一聲 🙂';
   return msg;
 }

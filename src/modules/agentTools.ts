@@ -125,6 +125,30 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'add_calendar_event',
+    description: '在行事曆新增一個行程/約會/提醒。「下週三下午三點看牙醫」「12/25 聚餐」這種',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: '行程名稱' },
+        date: { type: 'string', description: '日期 YYYY-MM-DD' },
+        time: { type: 'string', description: '時間 HH:MM（可選，沒給就當整天）' },
+        end_date: { type: 'string', description: '結束日期 YYYY-MM-DD（多天行程才給）' },
+        description: { type: 'string', description: '備註（可選）' },
+      },
+      required: ['title', 'date'],
+    },
+  },
+  {
+    name: 'list_schedule',
+    description: '查詢近期行程、即將到期的目標與專案里程碑。「我這週有什麼事」「最近有什麼行程」',
+    parameters: {
+      type: 'object',
+      properties: { days: { type: 'number', description: '往後幾天，預設 7' } },
+      required: [],
+    },
+  },
+  {
     name: 'add_expense',
     description: '記一筆花費（記帳）。使用者說「午餐 120」「星巴克花了 150」這種就用這個',
     parameters: {
@@ -230,6 +254,25 @@ export async function executeTool(name: string, args: any): Promise<string> {
       db.prepare(`INSERT INTO debug_logs (id, title, content, severity, tags) VALUES (?, ?, ?, ?, ?)`)
         .run(id, args.title, args.content, args.severity ?? 'info', args.tags ?? '');
       return `Debug Log「${args.title}」已記錄`;
+    }
+    case 'add_calendar_event': {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date ?? '')) return `日期看不懂：${args.date}`;
+      const time = /^\d{1,2}:\d{2}$/.test(args.time ?? '') ? args.time : null;
+      db.prepare(
+        `INSERT INTO calendar_events (id, title, description, date, time, end_date, all_day, category)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'general')`
+      ).run(uuidv4(), String(args.title ?? '行程').trim(), args.description ?? null, args.date, time,
+        /^\d{4}-\d{2}-\d{2}$/.test(args.end_date ?? '') ? args.end_date : null, time ? 0 : 1);
+      return `行事曆已加：${args.date}${time ? ' ' + time : ''} ${args.title}`;
+    }
+    case 'list_schedule': {
+      const { getUpcoming } = await import('./upcoming');
+      const u = getUpcoming(Number(args.days) > 0 ? Number(args.days) : 7);
+      return JSON.stringify({
+        events: u.events.map((e: any) => ({ date: e.date, time: e.time, title: e.title })),
+        goals: u.goals.map((g: any) => ({ due: g.target_date, title: g.title })),
+        milestones: u.milestones.map((m: any) => ({ due: m.due_date, title: m.title, project: m.project_name })),
+      });
     }
     case 'add_expense': {
       const { normalizeCategory } = await import('../routes/expenses');
