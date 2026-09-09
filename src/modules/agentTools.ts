@@ -130,11 +130,12 @@ export const TOOLS: ToolDef[] = [
     parameters: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: '行程名稱' },
-        date: { type: 'string', description: '日期 YYYY-MM-DD' },
+        title: { type: 'string', description: '行程名稱，簡短乾淨（例如「看牙醫」「跟客戶開會」）' },
+        date: { type: 'string', description: '日期 YYYY-MM-DD（週期性行程給第一次的日期）' },
         time: { type: 'string', description: '時間 HH:MM（可選，沒給就當整天）' },
         end_date: { type: 'string', description: '結束日期 YYYY-MM-DD（多天行程才給）' },
         description: { type: 'string', description: '備註（可選）' },
+        repeat_weekly: { type: 'boolean', description: '每週固定的行程給 true（會自動排未來 12 週）' },
       },
       required: ['title', 'date'],
     },
@@ -258,12 +259,22 @@ export async function executeTool(name: string, args: any): Promise<string> {
     case 'add_calendar_event': {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(args.date ?? '')) return `日期看不懂：${args.date}`;
       const time = /^\d{1,2}:\d{2}$/.test(args.time ?? '') ? args.time : null;
-      db.prepare(
+      const title = String(args.title ?? '行程').trim();
+      const endDate = /^\d{4}-\d{2}-\d{2}$/.test(args.end_date ?? '') ? args.end_date : null;
+      const stmt = db.prepare(
         `INSERT INTO calendar_events (id, title, description, date, time, end_date, all_day, category)
          VALUES (?, ?, ?, ?, ?, ?, ?, 'general')`
-      ).run(uuidv4(), String(args.title ?? '行程').trim(), args.description ?? null, args.date, time,
-        /^\d{4}-\d{2}-\d{2}$/.test(args.end_date ?? '') ? args.end_date : null, time ? 0 : 1);
-      return `行事曆已加：${args.date}${time ? ' ' + time : ''} ${args.title}`;
+      );
+      const weekly = args.repeat_weekly === true || args.repeat_weekly === 'true';
+      const weeks = weekly ? 12 : 1;
+      for (let i = 0; i < weeks; i++) {
+        const d = new Date(`${args.date}T00:00:00`);
+        d.setDate(d.getDate() + i * 7);
+        stmt.run(uuidv4(), title, args.description ?? null, d.toLocaleDateString('sv'), time, endDate, time ? 0 : 1);
+      }
+      return weekly
+        ? `行事曆已加：每週${time ? ' ' + time : ''} ${title}（從 ${args.date} 起排 12 週）`
+        : `行事曆已加：${args.date}${time ? ' ' + time : ''} ${title}`;
     }
     case 'list_schedule': {
       const { getUpcoming } = await import('./upcoming');

@@ -137,8 +137,11 @@ async function handleEvent(event: any): Promise<void> {
   }
   pendingPhoto.delete(userId);
 
+  console.log(`[line] 使用者：「${userText}」`);
   try {
     const result = await chat(userText, []);
+    console.log(`[line] 動作 ${result.actions.length} 筆：${result.actions.join(' ｜ ') || '（無）'}`);
+    console.log(`[line] 回覆：「${result.reply}」`);
     await replyMessage(event.replyToken, result.reply || '嗯', userId);
   } catch (err) {
     console.error('[line] AI 處理失敗:', err);

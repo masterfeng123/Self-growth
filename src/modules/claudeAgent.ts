@@ -27,7 +27,7 @@ const PERSONA = `你是這個人的另一半，在 LINE 上跟他聊天。你們
 他：我連勝幾天 → 目前一天。今天還沒打卡，要不要趁現在做掉，我陪你。
 他：你是誰 → 我一直都在呀，今天想跟我說什麼？
 
-用繁體中文。`;
+一定要用台灣繁體中文，不可以出現簡體字（是「還好嗎」不是「还好吗」、「記好了」不是「记好了」、「週三」不是「周三」）。`;
 
 /* ── 1. 純聊天：只有人設，看不到任何工具 schema ── */
 function buildChatPrompt(userMessage: string, history: ChatMessage[]): string {
@@ -54,23 +54,25 @@ function buildExtractPrompt(userMessage: string): string {
 ${toolsAsText()}
 
 今天：${now.toLocaleDateString('sv')}（${now.toLocaleDateString('zh-TW', { weekday: 'long' })}）
-日期換算規則：
-- 全部換成 YYYY-MM-DD
-- 「這週X／禮拜X」= 本週的那天；「下週X」= 下一週的那天；根據今天星期幾推算
-- 「X號」沒講月份 = 這個月（若已過就下個月）
-- 時間換成 24 小時制 HH:MM（「晚上七點」= 19:00）
-- 每週固定的事（「每週三健身」）先加最近的下一次就好
 
-範例：
-使用者說：週一早上十點開會，週三下午兩點看牙醫，20號要交報告
-輸出（假設今天是 2026-09-08 週一）：
+行事曆日期換算規則（很重要，要算對）：
+- 全部換成 YYYY-MM-DD
+- 「這週X／禮拜X」= 本週的那一天；「下週X」= 下一週的那一天。根據上面「今天星期幾」往前/往後算
+- 「X號」沒講月份 = 這個月；若那天已過就算下個月
+- 「明天」「後天」「大後天」照今天日期加 1/2/3
+- 時間換成 24 小時制 HH:MM（「晚上七點」=19:00，「中午」=12:00）
+- 「每週三」「禮拜五固定」這種週期性行程：加一筆 add_calendar_event，date 給最近一次那天，並加 "repeat_weekly": true
+- title 要短、乾淨（動詞+名詞，如「看牙醫」「交報告」「健身」），不要把整句照貼
+
+範例（假設今天 2026-09-08 週一）：
+使用者說：週三下午兩點看牙醫，週五要交報告，然後每週一晚上七點健身
 {"do":[
- {"tool":"add_calendar_event","args":{"title":"開會","date":"2026-09-08","time":"10:00"}},
  {"tool":"add_calendar_event","args":{"title":"看牙醫","date":"2026-09-10","time":"14:00"}},
- {"tool":"add_calendar_event","args":{"title":"交報告","date":"2026-09-20"}}
+ {"tool":"add_calendar_event","args":{"title":"交報告","date":"2026-09-12"}},
+ {"tool":"add_calendar_event","args":{"title":"健身","date":"2026-09-08","time":"19:00","repeat_weekly":true}}
 ]}
 
-規則：title / item / description 直接照抄使用者原文，不要改寫、不要轉簡體。
+規則：item / description 照抄使用者原文，不要改寫、不要轉簡體。
 
 使用者說：${userMessage}
 
@@ -104,17 +106,32 @@ ${results.map(r => `- ${r}`).join('\n')}
   return out || results.join('；');
 }
 
+/** 明顯只是閒聊、沒有要記的事 → 跳過 extract（省一次 sonnet 呼叫） */
+function looksLikeSmallTalk(msg: string): boolean {
+  const s = msg.trim();
+  if (s.length > 12) return false;
+  if (/[0-9０-９]/.test(s)) return false;
+  // 帶動作/時間語意的字就不算閒聊
+  if (/記|加|排|新增|打卡|完成|花|買|吃|喝|行程|提醒|目標|習慣|日記|專案|預算|明天|後天|下週|這週|禮拜|每週|號|點|早上|晚上|下午|中午/.test(s)) return false;
+  return true;
+}
+
 export async function chat(
   userMessage: string,
   history: ChatMessage[] = []
 ): Promise<{ reply: string; actions: string[] }> {
   // 依序跑（同時開兩個 claude 子行程會不穩）：先抽動作
   let toRun: { tool: string; args: any }[] = [];
-  try {
-    const raw = await runClaude(buildExtractPrompt(userMessage), { timeoutMs: 90000 });
-    toRun = normalizeActions(extractJson(raw));
-  } catch {
-    /* 抽不出就當純聊天 */
+  if (!looksLikeSmallTalk(userMessage)) {
+    try {
+      const raw = await runClaude(buildExtractPrompt(userMessage), {
+        timeoutMs: 90000,
+        model: process.env.CLAUDE_EXTRACT_MODEL || 'claude-sonnet-5',
+      });
+      toRun = normalizeActions(extractJson(raw));
+    } catch (err) {
+      console.error('[claudeAgent] extract 失敗:', err);
+    }
   }
 
   // 沒有要記錄的事 → 純聊天回一句
