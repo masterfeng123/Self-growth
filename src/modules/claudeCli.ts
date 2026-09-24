@@ -57,6 +57,7 @@ export function runClaude(prompt: string, opts: ClaudeCliOptions = {}): Promise<
       cwd: WORK_DIR,
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: process.platform === 'win32',
+      windowsHide: true,
     });
 
     let out = '';

@@ -8,7 +8,6 @@ import habitsRouter from './routes/habits';
 import journalRouter from './routes/journal';
 import statsRouter from './routes/stats';
 import dailyRouter from './routes/daily';
-import weeklyReportRouter from './routes/weeklyReport';
 import extraRouter from './routes/extra';
 import achievementsRouter from './routes/achievements';
 import projectsRouter from './routes/projects';
@@ -20,6 +19,7 @@ import newsRouter from './routes/news';
 import lineRouter from './routes/line';
 import expensesRouter from './routes/expenses';
 import foodLogsRouter from './routes/foodLogs';
+import briefRouter from './routes/brief';
 import { startScheduler } from './modules/scheduler';
 
 const app = express();
@@ -39,7 +39,6 @@ app.use('/api/habits', habitsRouter);
 app.use('/api/journal', journalRouter);
 app.use('/api/stats', statsRouter);
 app.use('/api/daily', dailyRouter);
-app.use('/api/weekly-report', weeklyReportRouter);
 app.use('/api/extra', extraRouter);
 app.use('/api/achievements', achievementsRouter);
 app.use('/api/projects', projectsRouter);
@@ -51,6 +50,7 @@ app.use('/api/news', newsRouter);
 app.use('/api/line', lineRouter);
 app.use('/api/expenses', expensesRouter);
 app.use('/api/food-logs', foodLogsRouter);
+app.use('/api/brief', briefRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

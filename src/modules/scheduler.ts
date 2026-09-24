@@ -1,7 +1,6 @@
 import cron from 'node-cron';
 import db from '../db/database';
 import { sendMorningEmail, sendEveningReminder, sendClaudeUsageAlert } from './emailService';
-import { generateWeeklyReport } from './weeklyEval';
 import { fetchClaudeOAuthUsage } from './claudeOAuthUsage';
 import { isLineConfigured, broadcastToActive } from './lineService';
 import { generateDailyBrief } from './dailyBrief';
@@ -75,14 +74,56 @@ export function startScheduler(): void {
     }
   }, { timezone: 'Asia/Taipei' });
 
-  // 每週日 20:00 自動生成 AI 成長週報
-  cron.schedule('0 20 * * 0', async () => {
-    console.log('[scheduler] 觸發：每週 AI 成長評價生成');
-    const result = await generateWeeklyReport();
-    if (result.success) {
-      console.log(`[scheduler] 週報生成成功：${result.reportId}`);
-    } else {
-      console.error(`[scheduler] 週報生成失敗：${result.error}`);
+  // 每天固定時間（預設 21:00）提醒「明天的行程」，一天彙整成一則
+  const dayBeforeHour = Math.min(Math.max(parseInt(process.env.CALENDAR_DAY_BEFORE_HOUR || '21', 10) || 21, 0), 23);
+  cron.schedule(`0 ${dayBeforeHour} * * *`, async () => {
+    if (!isLineConfigured()) return;
+    try {
+      const events = db.prepare(
+        `SELECT * FROM calendar_events
+         WHERE date = date('now','localtime','+1 day') AND reminded_before_at IS NULL
+         ORDER BY time`
+      ).all() as any[];
+      if (events.length === 0) return;
+
+      const lines = events.map((ev) => `・${ev.all_day ? '全天' : (ev.time || '')} ${ev.title}`.trim());
+      const text = `📅 明天的行程提醒：\n${lines.join('\n')}`;
+      await broadcastToActive(text);
+
+      const markDone = db.prepare(`UPDATE calendar_events SET reminded_before_at = datetime('now','localtime') WHERE id = ?`);
+      for (const ev of events) markDone.run(ev.id);
+    } catch (err) {
+      console.error('[scheduler] 行程前一天提醒失敗:', err);
+    }
+  }, { timezone: 'Asia/Taipei' });
+
+  // 每分鐘檢查行事曆，行程快到時 LINE 提醒（預設提前 15 分鐘，一則只提醒一次）
+  const reminderMinutes = Math.max(parseInt(process.env.CALENDAR_REMINDER_MINUTES || '15', 10) || 15, 1);
+  cron.schedule('* * * * *', async () => {
+    if (!isLineConfigured()) return;
+    try {
+      const events = db.prepare(
+        `SELECT * FROM calendar_events
+         WHERE date = date('now','localtime') AND all_day = 0 AND time IS NOT NULL AND reminded_at IS NULL`
+      ).all() as any[];
+      if (events.length === 0) return;
+
+      const now = new Date();
+      for (const ev of events) {
+        const [h, m] = String(ev.time).split(':').map((n: string) => parseInt(n, 10));
+        if (Number.isNaN(h) || Number.isNaN(m)) continue;
+        const eventTime = new Date(now);
+        eventTime.setHours(h, m, 0, 0);
+        const diffMin = (eventTime.getTime() - now.getTime()) / 60000;
+        if (diffMin <= reminderMinutes && diffMin >= -1) {
+          const when = diffMin > 1 ? `約 ${Math.round(diffMin)} 分鐘後` : '現在';
+          const text = `⏰ 行程提醒：「${ev.title}」${ev.time} 開始（${when}）${ev.description ? `\n${ev.description}` : ''}`;
+          await broadcastToActive(text);
+          db.prepare(`UPDATE calendar_events SET reminded_at = datetime('now','localtime') WHERE id = ?`).run(ev.id);
+        }
+      }
+    } catch (err) {
+      console.error('[scheduler] 行程提醒檢查失敗:', err);
     }
   }, { timezone: 'Asia/Taipei' });
 
@@ -108,5 +149,5 @@ export function startScheduler(): void {
     }
   });
 
-  console.log(`⏰ 排程器已啟動 (07:00 早晨挑戰 / ${String(pushHour).padStart(2, '0')}:00 LINE 每日推播 / 21:00 預算檢查 / 22:00 連勝危機警報 / 週日 20:00 AI 週報 / 每 30 分鐘 Claude 用量檢查)`);
+  console.log(`⏰ 排程器已啟動 (07:00 早晨挑戰 / ${String(pushHour).padStart(2, '0')}:00 LINE 每日推播 / ${String(dayBeforeHour).padStart(2, '0')}:00 明日行程提醒 / 21:00 預算檢查 / 22:00 連勝危機警報 / 每 30 分鐘 Claude 用量檢查 / 每分鐘行事曆提醒（提前 ${reminderMinutes} 分鐘）)`);
 }

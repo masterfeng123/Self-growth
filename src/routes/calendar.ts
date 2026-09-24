@@ -58,7 +58,7 @@ router.put('/:id', (req: Request, res: Response) => {
   try {
     const { title, description, date, time, end_date, end_time, all_day, category, color } = req.body;
     db.prepare(
-      `UPDATE calendar_events SET title=?,description=?,date=?,time=?,end_date=?,end_time=?,all_day=?,category=?,color=? WHERE id=?`
+      `UPDATE calendar_events SET title=?,description=?,date=?,time=?,end_date=?,end_time=?,all_day=?,category=?,color=?,reminded_at=NULL,reminded_before_at=NULL WHERE id=?`
     ).run(title, description || null, date, time || null, end_date || null, end_time || null,
       all_day === false || all_day === 0 ? 0 : 1, category || 'general', color || '#2270c9', req.params.id);
     const event = db.prepare('SELECT * FROM calendar_events WHERE id=?').get(req.params.id);

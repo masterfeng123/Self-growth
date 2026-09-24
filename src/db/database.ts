@@ -207,5 +207,7 @@ const safeAlter = (sql: string) => { try { db.exec(sql); } catch (_) {} };
 safeAlter("ALTER TABLE goals ADD COLUMN horizon TEXT NOT NULL DEFAULT '1yr'");
 safeAlter('ALTER TABLE goals ADD COLUMN parent_id TEXT');
 safeAlter('ALTER TABLE goals ADD COLUMN mit_date TEXT');
+safeAlter('ALTER TABLE calendar_events ADD COLUMN reminded_at TEXT');
+safeAlter('ALTER TABLE calendar_events ADD COLUMN reminded_before_at TEXT');
 
 export default db;

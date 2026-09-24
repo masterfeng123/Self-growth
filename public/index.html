@@ -16,7 +16,6 @@
   <a data-page="habits">習慣</a>
   <a data-page="journal">日記</a>
   <a data-page="achievements">成就</a>
-  <a data-page="weekly">週報</a>
   <a data-page="projects">專案</a>
   <a data-page="debuglog">Debug Log</a>
   <a data-page="calendar">行事曆</a>
@@ -463,18 +462,6 @@
       </div>
     </aside>
 
-  </div>
-
-  <!-- ── 週報頁 ── -->
-  <div id="weekly" class="page">
-    <div class="top-bar">
-      <h2>AI 成長週報</h2>
-      <button class="btn btn-primary" id="gen-report-btn" onclick="generateReport()">✨ 立即生成本週評價</button>
-    </div>
-    <p style="color:var(--text-muted);font-size:.88rem;margin-bottom:1.5rem">
-      每週日 20:00 自動生成 · 也可手動觸發 · 使用本機 <code style="background:var(--surface2);padding:2px 6px;border-radius:4px">claude -p</code>
-    </p>
-    <div id="weekly-report-content"></div>
   </div>
 
   <!-- ── 記帳頁 ── -->
@@ -968,39 +955,6 @@
 
 <div class="toast" id="toast"></div>
 
-<!-- AI 助理浮動視窗 -->
-<button class="ai-fab" id="ai-fab" onclick="toggleAiChat()" title="AI 成長助理">
-  <span class="ai-fab-icon">✦</span>
-</button>
-
-<div class="ai-chat-panel" id="ai-chat-panel">
-  <div class="ai-chat-header">
-    <div class="ai-chat-title">
-      <span class="ai-chat-dot"></span>
-      AI 成長助理
-    </div>
-    <div style="display:flex;gap:.4rem;align-items:center">
-      <button class="btn btn-sm" onclick="clearAiHistory()" style="font-size:.7rem;padding:2px 8px">清除</button>
-      <button class="ai-chat-close" onclick="toggleAiChat()">✕</button>
-    </div>
-  </div>
-  <div class="ai-chat-messages" id="ai-messages">
-    <div class="ai-msg ai">
-      <div class="ai-bubble">你好！我是你的 AI 成長助理。你可以直接用自然語言告訴我你想做什麼，例如：<br><br>
-        「幫我新增一篇日記，今天完成了 ngrok 部署」<br>
-        「幫我記錄習慣：跑步 30 分鐘」<br>
-        「建立一個專案：六月讀完 Clean Code」<br>
-        「查看我目前的成長狀態」
-      </div>
-    </div>
-  </div>
-  <div class="ai-chat-input-row">
-    <textarea id="ai-input" class="ai-input" placeholder="告訴我你想做什麼..." rows="2"
-      onkeydown="handleAiKey(event)"></textarea>
-    <button class="ai-send-btn" id="ai-send-btn" onclick="sendAiMessage()">送出</button>
-  </div>
-</div>
-
 <!-- 手機底部 Tab Bar -->
 <div id="mobile-tab-bar">
   <button class="tab-btn active" data-page="dashboard">
@@ -1022,10 +976,6 @@
   <button class="tab-btn" data-page="achievements">
     <span class="tab-icon">🏆</span>
     <span class="tab-label">成就</span>
-  </button>
-  <button class="tab-btn" data-page="weekly">
-    <span class="tab-icon">🤖</span>
-    <span class="tab-label">週報</span>
   </button>
   <button class="tab-btn" data-page="projects">
     <span class="tab-icon">📊</span>
