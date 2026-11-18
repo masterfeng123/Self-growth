@@ -184,6 +184,15 @@
       <div id="extra-list"></div>
     </div>
 
+    <!-- 推播測試 -->
+    <div style="margin-top:1.5rem;display:flex;align-items:center;gap:.75rem">
+      <button class="btn btn-sm" id="push-test-btn" onclick="testPush()">📲 LINE 推播測試</button>
+      <button class="btn btn-sm" id="checkin-push-btn" onclick="testCheckinPush()">✅ 打卡推播測試</button>
+      <button class="btn btn-sm btn-danger" id="checkin-reset-btn" onclick="resetCheckin()">↺ 重置今日打卡</button>
+      <button class="btn btn-sm" id="il-sync-btn" onclick="syncIlearning()">🔄 同步 i-learning</button>
+      <span id="push-test-result" style="font-size:.85rem;color:var(--text-muted,#888)"></span>
+    </div>
+
     <!-- 即將到來 -->
     <div id="upcoming-section" style="margin-top:1.5rem;display:none">
       <div class="section-header">

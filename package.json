@@ -22,6 +22,7 @@
     "fast-xml-parser": "^5.8.0",
     "node-cron": "^3.0.3",
     "nodemailer": "^6.10.1",
+    "puppeteer-core": "^25.18.1",
     "uuid": "^14.0.0"
   },
   "devDependencies": {

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import db from '../db/database';
 import { getUpcoming } from '../modules/upcoming';
+import { markToeicDone } from '../modules/toeicPlan';
 
 const router = Router();
 
@@ -19,7 +20,7 @@ router.get('/', (req: Request, res: Response) => {
     } else {
       events = db.prepare('SELECT * FROM calendar_events ORDER BY date, time').all();
     }
-    res.json({ success: true, data: events });
+    res.json({ success: true, data: markToeicDone(events as any[]) });
   } catch {
     res.status(500).json({ success: false, message: '無法取得行事曆' });
   }
@@ -29,7 +30,8 @@ router.get('/', (req: Request, res: Response) => {
 router.get('/upcoming', (req: Request, res: Response) => {
   try {
     const days = Math.min(parseInt(req.query.days as string) || 7, 30);
-    res.json({ success: true, data: getUpcoming(days) });
+    const up = getUpcoming(days);
+    res.json({ success: true, data: { ...up, events: markToeicDone(up.events) } });
   } catch {
     res.status(500).json({ success: false, message: '無法取得即將到來事項' });
   }

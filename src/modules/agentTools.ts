@@ -5,6 +5,22 @@ import db from '../db/database';
  */
 
 
+/** 目前進行中的旅行（今天在日期範圍內，或剛結束 3 天內，方便回來補記），過舊的旅行不算 */
+function getActiveTrip(): any {
+  return db.prepare(
+    `SELECT * FROM trips
+     WHERE date('now','localtime') BETWEEN start_date AND date(end_date, '+3 days')
+     ORDER BY created_at DESC LIMIT 1`
+  ).get();
+}
+
+/** 給 claudeAgent 的 extract prompt 用，讓它知道現在有沒有在旅行、該用當地幣別 */
+export function activeTripContext(): string {
+  const trip = getActiveTrip();
+  if (!trip) return '';
+  return `目前旅行記帳中：${trip.country}（${trip.currency}），${trip.start_date} 到 ${trip.end_date}。`;
+}
+
 export interface ToolDef {
   name: string;
   description: string;
@@ -181,8 +197,66 @@ export const TOOLS: ToolDef[] = [
     },
   },
   {
+    name: 'add_backlog_task',
+    description: '加一件「想做但不急」的事，之後平日沒排行程時會被提醒。例如「剪輯峇里島之旅的影片」這種沒有截止日、有空再做的事',
+    parameters: {
+      type: 'object',
+      properties: {
+        title: { type: 'string', description: '要做的事，簡短' },
+        description: { type: 'string', description: '備註（可選）' },
+      },
+      required: ['title'],
+    },
+  },
+  {
+    name: 'complete_backlog_task',
+    description: '把「想做但不急」清單裡的某一項標記完成（需要提供關鍵字）',
+    parameters: {
+      type: 'object',
+      properties: { keyword: { type: 'string', description: '任務關鍵字' } },
+      required: ['keyword'],
+    },
+  },
+  {
+    name: 'list_backlog',
+    description: '查詢目前「想做但不急」的清單有哪些。「我還有哪些想做的事」',
+    parameters: { type: 'object', properties: {}, required: [] },
+  },
+  {
     name: 'get_dashboard',
     description: '取得目前的成長數據摘要（XP、連勝、習慣、目標數量等）',
+    parameters: { type: 'object', properties: {}, required: [] },
+  },
+  {
+    name: 'start_trip',
+    description: '開始一趟旅行的記帳。使用者說要出國玩、去哪個國家、哪天到哪天，就用這個建立旅行記帳（會依國家自動猜當地幣別）。如果使用者只說要記旅行花費但沒給國家或日期，不要呼叫這個，讓系統去問他',
+    parameters: {
+      type: 'object',
+      properties: {
+        country: { type: 'string', description: '國家/地區（例如「日本」「峇里島」）' },
+        start_date: { type: 'string', description: '出發日期 YYYY-MM-DD' },
+        end_date: { type: 'string', description: '回程/結束日期 YYYY-MM-DD' },
+        name: { type: 'string', description: '這趟旅行的名稱（可選，沒給就用國家名）' },
+      },
+      required: ['country', 'start_date', 'end_date'],
+    },
+  },
+  {
+    name: 'add_trip_expense',
+    description: '記一筆旅行中的花費（出國玩期間的花費，跟一般記帳 add_expense 分開）。正在旅行記帳中時，使用者講的花費都用這個，金額沒特別講幣別就當旅行當地的幣別',
+    parameters: {
+      type: 'object',
+      properties: {
+        item: { type: 'string', description: '買了什麼／花在哪' },
+        amount: { type: 'number', description: '金額（當地幣別，正數）' },
+        currency: { type: 'string', description: '幣別代碼（可選，例如 JPY、USD；沒給就用旅行當地幣別）' },
+      },
+      required: ['item', 'amount'],
+    },
+  },
+  {
+    name: 'get_trip_summary',
+    description: '查旅行記帳目前花了多少（當地幣＋換算台幣）。使用者問「這趟花了多少」「旅行花費」就用這個',
     parameters: { type: 'object', properties: {}, required: [] },
   },
 ];
@@ -319,6 +393,23 @@ export async function executeTool(name: string, args: any): Promise<string> {
       const budget = bRow ? parseFloat(bRow.value) : null;
       return JSON.stringify({ week: Math.round(wk), month: Math.round(mo), lastMonth: Math.round(lm), budget, overBudget: budget != null && mo > budget });
     }
+    case 'add_backlog_task': {
+      const id = uuidv4();
+      db.prepare(`INSERT INTO backlog_tasks (id, title, description) VALUES (?, ?, ?)`)
+        .run(id, String(args.title ?? '').trim(), args.description ?? null);
+      return `已加入想做清單：「${args.title}」`;
+    }
+    case 'complete_backlog_task': {
+      const task = db.prepare(`SELECT * FROM backlog_tasks WHERE title LIKE ? AND done = 0`)
+        .get(`%${args.keyword}%`) as any;
+      if (!task) return `想做清單裡找不到包含「${args.keyword}」的項目`;
+      db.prepare(`UPDATE backlog_tasks SET done = 1 WHERE id = ?`).run(task.id);
+      return `「${task.title}」已標記完成`;
+    }
+    case 'list_backlog': {
+      const rows = db.prepare(`SELECT title FROM backlog_tasks WHERE done = 0 ORDER BY created_at`).all() as any[];
+      return JSON.stringify({ tasks: rows.map(r => r.title) });
+    }
     case 'get_dashboard': {
       const profile = db.prepare(`SELECT * FROM user_profile WHERE id = 1`).get() as any;
       const habitCount = (db.prepare(`SELECT COUNT(*) as c FROM habits WHERE is_active = 1`).get() as any).c;
@@ -333,6 +424,49 @@ export async function executeTool(name: string, args: any): Promise<string> {
         activeGoals: goalCount,
         activeProjects: projectCount,
         todayChallengeCompleted: todayLogs > 0,
+      });
+    }
+    case 'start_trip': {
+      if (!args.country || !args.start_date || !args.end_date) {
+        return '要先告訴我去哪個國家、哪天出發、哪天回來，才能開始記旅行帳';
+      }
+      const { guessCurrency } = await import('./fx');
+      const currency = guessCurrency(args.country);
+      const id = uuidv4();
+      db.prepare(
+        `INSERT INTO trips (id, name, country, currency, start_date, end_date) VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(id, args.name ?? args.country, args.country, currency, args.start_date, args.end_date);
+      return `旅行記帳開始了：${args.country}（${currency}），${args.start_date} 到 ${args.end_date}`;
+    }
+    case 'add_trip_expense': {
+      const trip = getActiveTrip();
+      if (!trip) return '還沒開始旅行記帳，要先告訴我這趟去哪個國家、哪天到哪天';
+      const amt = Number(args.amount);
+      if (!Number.isFinite(amt) || amt <= 0) return `金額看不懂：${args.amount}`;
+      const currency = args.currency ? String(args.currency).toUpperCase() : trip.currency;
+      const { toTWD } = await import('./fx');
+      const twd = await toTWD(amt, currency);
+      const id = uuidv4();
+      db.prepare(
+        `INSERT INTO trip_expenses (id, trip_id, item, amount, currency, amount_twd) VALUES (?, ?, ?, ?, ?, ?)`
+      ).run(id, trip.id, String(args.item ?? '').trim(), amt, currency, twd);
+      return twd != null
+        ? `旅行記帳：${args.item} ${currency} ${amt}（約 NT$${Math.round(twd)}）`
+        : `旅行記帳：${args.item} ${currency} ${amt}（匯率查詢失敗，先記原幣）`;
+    }
+    case 'get_trip_summary': {
+      const trip = getActiveTrip();
+      if (!trip) return '目前沒有旅行記帳';
+      const rows = db.prepare(`SELECT * FROM trip_expenses WHERE trip_id = ? ORDER BY spent_on`).all(trip.id) as any[];
+      const byCurrency: Record<string, number> = {};
+      for (const r of rows) byCurrency[r.currency] = (byCurrency[r.currency] ?? 0) + r.amount;
+      const totalTwd = rows.reduce((s, r) => s + (r.amount_twd ?? 0), 0);
+      return JSON.stringify({
+        country: trip.country, currency: trip.currency,
+        start: trip.start_date, end: trip.end_date,
+        count: rows.length,
+        byCurrency: Object.entries(byCurrency).map(([cur, amt]) => ({ currency: cur, amount: Math.round(amt * 100) / 100 })),
+        totalTwd: Math.round(totalTwd),
       });
     }
     default:

@@ -101,6 +101,66 @@ document.querySelectorAll('.modal-overlay').forEach(m => {
   m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
 });
 
+async function testPush() {
+  const btn = document.getElementById('push-test-btn');
+  const out = document.getElementById('push-test-result');
+  btn.disabled = true;
+  out.textContent = '送出中…';
+  try {
+    const r = await apiFetch('/line/test-ping', { method: 'POST' });
+    if (r.success) { out.textContent = '已送出，請看 LINE'; toast('推播已送出'); }
+    else { out.textContent = r.message || '推播失敗'; toast(r.message || '推播失敗', true); }
+  } catch {
+    out.textContent = '連線失敗';
+    toast('連線失敗', true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function testCheckinPush() {
+  const btn = document.getElementById('checkin-push-btn');
+  const out = document.getElementById('push-test-result');
+  btn.disabled = true;
+  out.textContent = '送出中…';
+  try {
+    const r = await apiFetch('/line/test-checkin', { method: 'POST' });
+    const msg = r.success ? '已送出打卡按鈕，請到 LINE 按「✅ 打卡」' : (r.message || '推播失敗');
+    out.textContent = msg; toast(msg, !r.success);
+  } catch {
+    out.textContent = '連線失敗'; toast('連線失敗', true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function resetCheckin() {
+  if (!confirm('確定要重置今天的打卡？會扣回今天拿到的 XP 並回退連勝。')) return;
+  try {
+    const r = await apiFetch('/daily/checkin/reset', { method: 'POST', body: '{}' });
+    toast(r.message || '重置失敗', !r.success);
+    if (r.success) { loadDailyChallenge(); loadStats(); }
+  } catch {
+    toast('連線失敗', true);
+  }
+}
+
+async function syncIlearning() {
+  const btn = document.getElementById('il-sync-btn');
+  const out = document.getElementById('push-test-result');
+  btn.disabled = true;
+  out.textContent = '同步中，約 1～3 分鐘…';
+  try {
+    const r = await apiFetch('/ilearning/sync', { method: 'POST' });
+    out.textContent = r.message || (r.success ? '完成' : '失敗');
+    toast(out.textContent, !r.success);
+  } catch {
+    out.textContent = '連線失敗'; toast('連線失敗', true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function apiFetch(url, opts = {}) {
   const res = await fetch(API + url, { headers: { 'Content-Type': 'application/json' }, ...opts });
   return res.json();
@@ -700,7 +760,7 @@ async function loadHabits() {
   const { data } = await apiFetch('/habits');
   const el = document.getElementById('habits-list');
   if (!data.length) { el.innerHTML = '<div class="empty-state">尚無習慣</div>'; return; }
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date(Date.now() - 6 * 3600 * 1000).toLocaleDateString('sv'); // 早上 6 點換日
   const logChecks = await Promise.all(data.map(h => apiFetch(`/habits/${h.id}/logs`)));
   el.innerHTML = data.map((h, i) => {
     const logs = logChecks[i].data || [];

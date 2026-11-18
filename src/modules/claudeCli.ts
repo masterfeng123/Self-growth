@@ -17,7 +17,7 @@ const WORK_DIR = path.join(os.tmpdir(), 'selfgrowth-claude');
 try { fs.mkdirSync(WORK_DIR, { recursive: true }); } catch {}
 
 const NO_TOOLS = [
-  'Bash', 'Edit', 'Write', 'Read', 'Glob', 'Grep',
+  'Bash', 'PowerShell', 'Edit', 'Write', 'Read', 'Glob', 'Grep',
   'WebFetch', 'WebSearch', 'Task', 'NotebookEdit',
 ];
 
@@ -55,6 +55,7 @@ export function runClaude(prompt: string, opts: ClaudeCliOptions = {}): Promise<
   return new Promise((resolve, reject) => {
     const child = spawn(CLI, args, {
       cwd: WORK_DIR,
+      env: { ...process.env, CLAUDE_CODE_USE_POWERSHELL_TOOL: '1' },
       stdio: ['pipe', 'pipe', 'pipe'],
       shell: process.platform === 'win32',
       windowsHide: true,

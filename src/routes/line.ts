@@ -14,6 +14,9 @@ import {
 } from '../modules/lineService';
 import { generateDailyBrief } from '../modules/dailyBrief';
 import { chat, phrase } from '../modules/claudeAgent';
+import { completeToeic, pushToeicToday, TOEIC_DONE_PREFIX } from '../modules/toeicPlan';
+import { appToday } from '../utils/date';
+import { checkinFromLine, pushCheckinCard, DAILY_CHECKIN_DATA } from '../modules/dailyCheckin';
 import db from '../db/database';
 import { FOOD_PHOTO_DIR } from './foodLogs';
 
@@ -61,6 +64,50 @@ router.post('/test-push', async (_req: Request, res: Response) => {
   }
 });
 
+// POST /api/line/test-ping — 輕量推播測試（只送一句話，不經 AI）
+router.post('/test-ping', async (_req: Request, res: Response) => {
+  try {
+    if (!isLineConfigured()) return res.status(400).json({ success: false, message: 'LINE 尚未設定' });
+    const events = db.prepare(
+      `SELECT title, time, end_time, all_day FROM calendar_events
+       WHERE date <= date('now','localtime') AND COALESCE(end_date, date) >= date('now','localtime')
+       ORDER BY all_day DESC, time`
+    ).all() as any[];
+    const lines = events.map(e => {
+      const when = e.all_day || !e.time ? '全天' : e.time + (e.end_time ? '–' + e.end_time : '');
+      return `・${when}　${e.title}`;
+    });
+    const body = events.length ? `今天共 ${events.length} 項行程：\n${lines.join('\n')}` : '今天沒有行程';
+    const count = await broadcastToActive(`✅ 推播測試成功（${new Date().toLocaleString('sv')}）\n\n${body}`);
+    if (count === 0) return res.status(400).json({ success: false, message: '沒有收件人，請先傳一則訊息給官方帳號' });
+    res.json({ success: true, data: { sentTo: count } });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message ?? '推播失敗' });
+  }
+});
+
+// POST /api/line/test-checkin — 手動推播「一般打卡」按鈕卡片
+router.post('/test-checkin', async (_req: Request, res: Response) => {
+  try {
+    if (!isLineConfigured()) return res.status(400).json({ success: false, message: 'LINE 尚未設定' });
+    const count = await pushCheckinCard(false);
+    if (count === 0) return res.status(400).json({ success: false, message: '沒有收件人，請先傳一則訊息給官方帳號' });
+    res.json({ success: true, data: { sentTo: count } });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message ?? '推播失敗' });
+  }
+});
+
+// POST /api/line/test-toeic — 內網手動推播今天的多益進度＋完成按鈕
+router.post('/test-toeic', async (_req: Request, res: Response) => {
+  try {
+    const count = await pushToeicToday(false);
+    res.json({ success: true, data: { sentTo: count } });
+  } catch (err: any) {
+    res.status(500).json({ success: false, message: err?.message ?? '推播失敗' });
+  }
+});
+
 // POST /api/line/webhook — LINE 平台呼叫
 router.post('/webhook', (req: Request, res: Response) => {
   const rawBody: Buffer | undefined = (req as any).rawBody;
@@ -95,6 +142,21 @@ async function handleEvent(event: any): Promise<void> {
     return;
   }
 
+  // ── 按鈕（postback）：多益完成回報 ──
+  if (event.type === 'postback' && userId) {
+    const data: string = event.postback?.data ?? '';
+    if (data === DAILY_CHECKIN_DATA) {
+      await replyMessage(event.replyToken, await checkinFromLine(), userId);
+    } else if (data.startsWith(TOEIC_DONE_PREFIX)) {
+      const arg = data.slice(TOEIC_DONE_PREFIX.length);
+      const date = arg === 'today' ? appToday() : arg; // 圖文選單的固定按鈕用 today
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        await replyMessage(event.replyToken, completeToeic(date), userId);
+      }
+    }
+    return;
+  }
+
   if (event.type !== 'message' || !userId) return;
 
   // ── 圖片訊息：存成飲食照片，等下一句文字補說明 ──
@@ -120,6 +182,12 @@ async function handleEvent(event: any): Promise<void> {
 
   await upsertRecipient(userId);
   const userText: string = event.message.text ?? '';
+
+  // ── 文字備援：「多益完成」 ──
+  if (/^多益\s*(完成|打卡)/.test(userText.trim())) {
+    await replyMessage(event.replyToken, completeToeic(appToday()), userId);
+    return;
+  }
 
   // ── 剛傳過照片 → 這句話當作那張照片的說明 ──
   const pending = pendingPhoto.get(userId);

@@ -127,6 +127,47 @@ router.post('/checkin', (req: Request, res: Response) => {
   }
 });
 
+// POST /api/daily/checkin/reset — 重置今日打卡（刪除今天的紀錄並回退 XP / 連勝）
+router.post('/checkin/reset', (_req: Request, res: Response) => {
+  try {
+    const todayLogs = db.prepare(
+      `SELECT id, xp_earned FROM challenge_logs WHERE date(completed_at) = ${SQL_TODAY}`
+    ).all() as any[];
+    if (!todayLogs.length) return res.status(404).json({ success: false, message: '今天還沒打卡，不需要重置' });
+
+    const profile = getUserProfile() as any;
+    const refund = todayLogs.reduce((sum, l) => sum + (l.xp_earned || 0), 0);
+
+    const reset = db.transaction(() => {
+      db.prepare(`DELETE FROM challenge_logs WHERE date(completed_at) = ${SQL_TODAY}`).run();
+
+      // 依剩下的紀錄重算目前連勝與最後打卡日
+      const days = (db.prepare(
+        'SELECT DISTINCT date(completed_at) AS d FROM challenge_logs ORDER BY d DESC'
+      ).all() as any[]).map(r => r.d as string);
+      const lastCheckin = days[0] || null;
+      let streak = 0;
+      if (lastCheckin === appYesterday()) {
+        let cursor = new Date(lastCheckin + 'T00:00:00');
+        const set = new Set(days);
+        while (set.has(cursor.toLocaleDateString('sv'))) { streak++; cursor.setDate(cursor.getDate() - 1); }
+      }
+      // 今天打卡時若剛好刷新最長連勝，一併回退
+      const longest = profile.longest_streak === profile.current_streak
+        ? Math.max(streak, 0) : profile.longest_streak;
+      const newXp = Math.max(0, profile.total_xp - refund);
+      db.prepare(
+        'UPDATE user_profile SET total_xp=?, current_streak=?, longest_streak=?, last_checkin=? WHERE id=1'
+      ).run(newXp, streak, longest, lastCheckin);
+      return { newXp, streak };
+    });
+    const r = reset();
+    res.json({ success: true, message: `已重置今日打卡（-${refund} XP，連勝 ${r.streak} 天）`, data: { refund, ...r } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: '重置失敗' });
+  }
+});
+
 // GET /api/daily/history
 router.get('/history', (_req: Request, res: Response) => {
   try {

@@ -63,6 +63,11 @@ export async function pushMessage(userId: string, text: string): Promise<boolean
   });
 }
 
+/** 推播任意 LINE 訊息物件（如 Flex 按鈕卡片） */
+export async function pushMessages(userId: string, messages: object[]): Promise<boolean> {
+  return callLine('/message/push', { to: userId, messages });
+}
+
 /** 回覆使用者訊息；replyToken 過期（處理太久）時自動改用 push */
 export async function replyMessage(replyToken: string, text: string, fallbackUserId?: string): Promise<boolean> {
   const ok = await callLine('/message/reply', {

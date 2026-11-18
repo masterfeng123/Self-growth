@@ -15,11 +15,13 @@ import debugLogsRouter from './routes/debugLogs';
 import aiRouter from './routes/ai';
 import usageRouter from './routes/usage';
 import calendarRouter from './routes/calendar';
+import ilearningRouter from './routes/ilearning';
 import newsRouter from './routes/news';
 import lineRouter from './routes/line';
 import expensesRouter from './routes/expenses';
 import foodLogsRouter from './routes/foodLogs';
 import briefRouter from './routes/brief';
+import backlogRouter from './routes/backlog';
 import { startScheduler } from './modules/scheduler';
 
 const app = express();
@@ -46,11 +48,13 @@ app.use('/api/debug-logs', debugLogsRouter);
 app.use('/api/ai', aiRouter);
 app.use('/api/usage', usageRouter);
 app.use('/api/calendar', calendarRouter);
+app.use('/api/ilearning', ilearningRouter);
 app.use('/api/news', newsRouter);
 app.use('/api/line', lineRouter);
 app.use('/api/expenses', expensesRouter);
 app.use('/api/food-logs', foodLogsRouter);
 app.use('/api/brief', briefRouter);
+app.use('/api/backlog', backlogRouter);
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });

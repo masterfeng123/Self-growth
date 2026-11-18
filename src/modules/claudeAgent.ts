@@ -1,4 +1,4 @@
-import { executeTool, toolsAsText, TOOLS } from './agentTools';
+import { executeTool, toolsAsText, TOOLS, activeTripContext } from './agentTools';
 import { runClaude, extractJson } from './claudeCli';
 
 export interface ChatMessage {
@@ -54,6 +54,11 @@ function buildExtractPrompt(userMessage: string): string {
 ${toolsAsText()}
 
 今天：${now.toLocaleDateString('sv')}（${now.toLocaleDateString('zh-TW', { weekday: 'long' })}）
+${activeTripContext() ? `\n${activeTripContext()}\n` : ''}
+旅行記帳規則：
+- 使用者說要出國玩、去哪個國家玩、「這趟去 XX」且有講到日期範圍 → 用 start_trip（country/start_date/end_date）。只說要去玩但沒給國家或日期 → 不要呼叫任何工具，當作純聊天（讓系統去問他）
+- 如果上面有「目前旅行記帳中」，使用者講的花費（沒特別講這是旅行外的花費）都用 add_trip_expense，金額沒講幣別就當旅行當地幣別，不要用 add_expense
+- 沒有旅行記帳中，或使用者明確說是台灣/平常的花費 → 用一般的 add_expense
 
 行事曆日期換算規則（很重要，要算對）：
 - 全部換成 YYYY-MM-DD

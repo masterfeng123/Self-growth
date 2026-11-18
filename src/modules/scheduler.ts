@@ -4,6 +4,8 @@ import { sendMorningEmail, sendEveningReminder, sendClaudeUsageAlert } from './e
 import { fetchClaudeOAuthUsage } from './claudeOAuthUsage';
 import { isLineConfigured, broadcastToActive } from './lineService';
 import { generateDailyBrief } from './dailyBrief';
+import { pushToeicToday } from './toeicPlan';
+import { syncIlearning } from './ilearning';
 import { SQL_TODAY } from '../utils/date';
 
 // 冷卻追蹤：避免在同一視窗內重複發警示（key: '5h' | '7d'，value: 上次發送時間 ms）
@@ -28,6 +30,29 @@ export function startScheduler(): void {
       console.log(`[scheduler] LINE 每日推播已送出（${count} 位收件人）`);
     } catch (err) {
       console.error('[scheduler] LINE 每日推播失敗:', err);
+    }
+  }, { timezone: 'Asia/Taipei' });
+
+  // i-learning 持續抓取：每天 08:10 / 12:10 / 18:10 / 21:40（純程式，不耗 AI token）
+  cron.schedule('10 8,12,18 * * *', () => { syncIlearning().then(r => console.log('[scheduler] i-learning', r.message)); }, { timezone: 'Asia/Taipei' });
+  cron.schedule('40 21 * * *', () => { syncIlearning().then(r => console.log('[scheduler] i-learning', r.message)); }, { timezone: 'Asia/Taipei' });
+
+  // 多益計畫：07:05 推播今日進度＋完成按鈕；21:30 若未回報再提醒
+  cron.schedule('5 7 * * *', async () => {
+    if (!isLineConfigured()) return;
+    try {
+      const n = await pushToeicToday(false);
+      console.log(`[scheduler] 多益每日推播（${n} 位收件人）`);
+    } catch (err) {
+      console.error('[scheduler] 多益推播失敗:', err);
+    }
+  }, { timezone: 'Asia/Taipei' });
+  cron.schedule('30 21 * * *', async () => {
+    if (!isLineConfigured()) return;
+    try {
+      await pushToeicToday(true);
+    } catch (err) {
+      console.error('[scheduler] 多益提醒失敗:', err);
     }
   }, { timezone: 'Asia/Taipei' });
 
