@@ -1,7 +1,39 @@
 import SwiftUI
+import UserNotifications
+
+/// 退路模式：點早安通知 → 叫出 Jarvis
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if AlarmScheduler.isWakeNotification(response.notification.request.identifier) {
+            WakeSignal.raise()
+        }
+        completionHandler()
+    }
+
+    /// App 開著時通知到了 → 直接開始，不用點
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        if AlarmScheduler.isWakeNotification(notification.request.identifier) {
+            WakeSignal.raise()
+            completionHandler([.sound])
+        } else {
+            completionHandler([.banner, .sound])
+        }
+    }
+}
 
 @main
 struct JarvisApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var session = JarvisSession()
     @Environment(\.scenePhase) private var scenePhase
 

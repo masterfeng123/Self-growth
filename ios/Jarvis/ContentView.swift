@@ -90,7 +90,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("http://100.x.x.x:3000", text: $serverURL)
+                    TextField("http://192.168.69.135:3000", text: $serverURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -98,7 +98,7 @@ struct SettingsView: View {
                     Button(testing ? "測試中…" : "測試連線") { Task { await testConnection() } }
                         .disabled(testing)
                 } header: {
-                    Text("伺服器（Tailscale 位址）")
+                    Text("伺服器")
                 }
 
                 Section {
@@ -110,7 +110,7 @@ struct SettingsView: View {
                 } header: {
                     Text("早安鬧鐘")
                 } footer: {
-                    Text("已排 \(AlarmScheduler.scheduledCount) 個鬧鐘。每天第一次打開 App 會自動補排到 30 天後。")
+                    Text("已排 \(AlarmScheduler.scheduledCount) 個（\(AlarmScheduler.mode == .alarmKit ? "系統鬧鐘" : "通知模式：AlarmKit 不能用，改用一般通知，點通知叫出 Jarvis")）。每天第一次打開 App 會自動補排到 30 天後。")
                 }
 
                 if !status.isEmpty {
@@ -142,7 +142,7 @@ struct SettingsView: View {
         testing = true
         defer { testing = false }
         do {
-            let brief = try await ServerClient.morningBrief()
+            let brief = try await ServerClient.morningBrief()   // 用快的模板版測連線
             status = "連線成功 ✅\n\(brief.prefix(80))…"
         } catch {
             status = "連線失敗：\(error.localizedDescription)"
@@ -157,7 +157,8 @@ struct SettingsView: View {
                 let f = DateFormatter()
                 f.dateFormat = "M/d（EEE）HH:mm"
                 f.locale = Locale(identifier: "zh_TW")
-                status = "排好 \(n) 個鬧鐘，下一次：\(f.string(from: first))"
+                let how = AlarmScheduler.mode == .alarmKit ? "系統鬧鐘" : "通知（AlarmKit 不能用）"
+                status = "排好 \(n) 個\(how)，下一次：\(f.string(from: first))"
             } else {
                 status = "鬧鐘已全部取消"
             }

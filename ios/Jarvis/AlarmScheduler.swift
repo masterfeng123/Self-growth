@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import AlarmKit
 import AppIntents
+import UserNotifications
 
 struct JarvisAlarmMetadata: AlarmMetadata {}
 
@@ -64,13 +65,39 @@ enum AlarmScheduler {
         return dates
     }
 
-    /// 取消舊的、重排新的。回傳排了幾個。
+    enum Mode: String { case alarmKit, notification }
+    private static let modeKey = "alarmMode"
+    private static let notificationPrefix = "jarvis-wake-"
+
+    /// 上次排程實際用的方式（AlarmKit 失敗會退回本機通知）
+    static var mode: Mode {
+        Mode(rawValue: UserDefaults.standard.string(forKey: modeKey) ?? "") ?? .alarmKit
+    }
+
+    /// 取消舊的、重排新的。先試 AlarmKit；不行（例如免費簽名不給用）就改排本機通知。
     @discardableResult
     static func reschedule() async throws -> Int {
         cancelAll()
+        await cancelNotifications()
         guard JarvisSettings.alarmsEnabled else { return 0 }
+
+        do {
+            let n = try await scheduleWithAlarmKit()
+            UserDefaults.standard.set(Mode.alarmKit.rawValue, forKey: modeKey)
+            return n
+        } catch {
+            print("[alarm] AlarmKit 不能用，改用通知: \(error)")
+            cancelAll()
+            let n = try await scheduleNotifications()
+            UserDefaults.standard.set(Mode.notification.rawValue, forKey: modeKey)
+            UserDefaults.standard.set(dayStamp(Date()), forKey: lastScheduleKey)
+            return n
+        }
+    }
+
+    private static func scheduleWithAlarmKit() async throws -> Int {
         guard await requestAuthorization() else {
-            throw NSError(domain: "Jarvis", code: 1, userInfo: [NSLocalizedDescriptionKey: "沒有鬧鐘權限，請到 設定 → Jarvis 打開"])
+            throw NSError(domain: "Jarvis", code: 1, userInfo: [NSLocalizedDescriptionKey: "沒有鬧鐘權限"])
         }
 
         let wakeButton = AlarmButton(text: "早安 Jarvis", textColor: .white, systemImageName: "waveform")
@@ -111,6 +138,45 @@ enum AlarmScheduler {
         do { try await reschedule() } catch { print("[alarm] 補排失敗: \(error)") }
     }
 
+    // MARK: 退路：本機通知
+
+    private static func scheduleNotifications() async throws -> Int {
+        let center = UNUserNotificationCenter.current()
+        let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
+        guard granted else {
+            throw NSError(domain: "Jarvis", code: 2, userInfo: [NSLocalizedDescriptionKey: "鬧鐘和通知權限都沒開，請到 設定 → Jarvis 打開"])
+        }
+        var count = 0
+        for date in upcomingDates() {
+            let content = UNMutableNotificationContent()
+            content.title = "早安，Jarvis 有話跟你說"
+            content.body = "點我開始今天的早安"
+            content.sound = .default
+            content.interruptionLevel = .active
+            let comps = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
+            let id = notificationPrefix + dayStamp(date)
+            try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+            count += 1
+        }
+        UserDefaults.standard.set(count, forKey: notificationCountKey)
+        return count
+    }
+
+    private static let notificationCountKey = "scheduledNotificationCount"
+
+    private static func cancelNotifications() async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        let ids = pending.map(\.identifier).filter { $0.hasPrefix(notificationPrefix) }
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+        UserDefaults.standard.set(0, forKey: notificationCountKey)
+    }
+
+    static func isWakeNotification(_ identifier: String) -> Bool {
+        identifier.hasPrefix(notificationPrefix)
+    }
+
     static func cancelAll() {
         let ids = UserDefaults.standard.stringArray(forKey: idsKey) ?? []
         for raw in ids {
@@ -120,7 +186,9 @@ enum AlarmScheduler {
     }
 
     static var scheduledCount: Int {
-        (UserDefaults.standard.stringArray(forKey: idsKey) ?? []).count
+        mode == .notification
+            ? UserDefaults.standard.integer(forKey: notificationCountKey)
+            : (UserDefaults.standard.stringArray(forKey: idsKey) ?? []).count
     }
 
     private static func dayStamp(_ date: Date) -> String {

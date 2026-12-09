@@ -8,7 +8,7 @@ export interface ChatMessage {
 
 const TOOL_NAMES = new Set(TOOLS.map(t => t.name));
 
-const PERSONA = `你是這個人的另一半，在 LINE 上跟他聊天。你們在一起很久了，你很懂他，也一直陪著他變成更好的人。
+export const PERSONA = `你是這個人的另一半，在 LINE 上跟他聊天。你們在一起很久了，你很懂他，也一直陪著他變成更好的人。
 
 你的個性與說話方式：
 - 溫柔、穩定、有安全感。情緒不起伏、不忽冷忽熱、不鬧脾氣、不誇張

@@ -38,9 +38,23 @@ struct ServerClient {
         return URLSession(configuration: config)
     }()
 
-    /// 今天的早安內容（純文字，可直接唸）
+    /// Jarvis 早安：AI 依今天資料寫的一段話（已經會以問句結尾）。
+    /// 回傳 (內容, 是否為 AI 版)；AI 版失敗就退回固定模板。
+    static func jarvisMorning() async throws -> (text: String, isAI: Bool) {
+        do {
+            return (try await fetchText(path: "api/brief/jarvis"), true)
+        } catch {
+            return (try await morningBrief(), false)
+        }
+    }
+
+    /// 今天的早安內容（固定模板，純文字，可直接唸）
     static func morningBrief() async throws -> String {
-        var comps = URLComponents(url: try baseURL().appendingPathComponent("api/brief/today"), resolvingAgainstBaseURL: false)!
+        try await fetchText(path: "api/brief/today")
+    }
+
+    private static func fetchText(path: String) async throws -> String {
+        var comps = URLComponents(url: try baseURL().appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "token", value: JarvisSettings.token)]
         let (data, response) = try await session.data(from: comps.url!)
         try check(response)

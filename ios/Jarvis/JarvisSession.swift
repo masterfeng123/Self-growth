@@ -65,17 +65,19 @@ final class JarvisSession: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = true
 
         if morning {
+            // AI 寫早安要十幾秒：先開口，同時在背景等
+            let fetch = Task { try await ServerClient.jarvisMorning() }
+            await say("早安，我看一下你今天的安排。")
             state = .thinking
-            let brief: String
             do {
-                brief = try await ServerClient.morningBrief()
+                let brief = try await fetch.value
+                await say(brief.text)
+                if Task.isCancelled { return }
+                if !brief.isAI { await say("今天想先從哪一件開始？") }
             } catch {
-                brief = "早安。我現在連不到你的伺服器，\(error.localizedDescription)。先起床喝杯水吧。"
                 errorMessage = error.localizedDescription
+                await say("我現在連不到你的伺服器，\(error.localizedDescription)。先起床喝杯水吧。")
             }
-            await say(brief)
-            if Task.isCancelled { return }
-            await say("今天想先從哪一件開始？")
         } else {
             await say("我在，你說。")
         }
@@ -108,8 +110,19 @@ final class JarvisSession: ObservableObject {
             }
 
             state = .thinking
+            let request = Task { [history] in try await ServerClient.chat(text, history: history) }
+            // 2 秒還沒回就先說一句，免得像當機；回覆先到就取消
+            let filler = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self else { return }
+                await self.say(Self.filler(for: text), record: false)
+                self.state = .thinking
+            }
+            let outcome = await request.result
+            filler.cancel()
+            await filler.value   // 填空句已經在講就讓它講完
             do {
-                let reply = try await ServerClient.chat(text, history: history)
+                let reply = try outcome.get()
                 history.append(.init(role: "user", text: text))
                 history.append(.init(role: "model", text: reply))
                 if history.count > 12 { history.removeFirst(history.count - 12) }
@@ -121,11 +134,20 @@ final class JarvisSession: ObservableObject {
         }
     }
 
-    private func say(_ text: String) async {
+    private func say(_ text: String, record: Bool = true) async {
         guard !Task.isCancelled else { return }
         state = .speaking
-        lines.append(Line(fromJarvis: true, text: text))
+        if record { lines.append(Line(fromJarvis: true, text: text)) }
         await voice.speak(Self.speakable(text))
+    }
+
+    /// 等 AI 時的短句：要記東西的話聽起來像在記，閒聊就像在想
+    static func filler(for text: String) -> String {
+        let recordLike = text.range(of: "[0-9０-９]|記|加|排|花|買|吃|喝|打卡|提醒|明天|後天|下週|點", options: .regularExpression) != nil
+        let options = recordLike
+            ? ["好，我記一下。", "嗯，我幫你放進去。", "收到，等我一下。"]
+            : ["嗯，我想一下。", "嗯…", "我在聽，等我一下。"]
+        return options.randomElement() ?? "嗯。"
     }
 
     /// 去掉 emoji 與項目符號，唸起來比較自然
