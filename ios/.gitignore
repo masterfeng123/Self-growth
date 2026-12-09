@@ -1,0 +1,7 @@
+# XcodeGen 產生的檔案與編譯輸出（CI 每次重建）
+Jarvis.xcodeproj/
+Support/
+build/
+Payload/
+*.ipa
+build.log

@@ -1,0 +1,40 @@
+name: Jarvis
+options:
+  bundleIdPrefix: com.selfgrowth
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # 在 CI 不簽名，安裝時由 Sideloadly 用免費 Apple ID 簽
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+targets:
+  Jarvis:
+    type: application
+    platform: iOS
+    sources:
+      - Jarvis
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.selfgrowth.jarvis
+        GENERATE_INFOPLIST_FILE: "NO"
+    info:
+      path: Support/Info.plist
+      properties:
+        CFBundleDisplayName: Jarvis
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIBackgroundModes:
+          - audio
+        NSAlarmKitUsageDescription: Jarvis 會在你設定的早上響鈴叫你起床。
+        NSMicrophoneUsageDescription: Jarvis 需要聽你說話才能回應你。
+        NSSpeechRecognitionUsageDescription: Jarvis 會把你說的話轉成文字送給你的伺服器。
+        NSAppTransportSecurity:
+          # 伺服器走 Tailscale 內網（http://100.x.x.x:3000），沒有 HTTPS 憑證
+          NSAllowsArbitraryLoads: true
